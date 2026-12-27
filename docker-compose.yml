@@ -62,6 +62,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TZ: ${TZ:-Africa/Addis_Ababa}
       APP_ENV: ${APP_ENV:-prod}
+      # API docs at /api/docs, shown only to signed-in administrators (see app.setup.ts)
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       # Sign-in protection (NFR-002)
       SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
       SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-12}
