@@ -89,10 +89,10 @@ describe('staff sign-in', () => {
     await user.type(password, 'green fields');
     expect(password).toHaveAttribute('type', 'password');
 
-    await user.click(screen.getByRole('checkbox', { name: 'Show password' }));
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
     expect(password).toHaveAttribute('type', 'text');
     expect(password).toHaveValue('green fields');
-    await user.click(screen.getByRole('checkbox', { name: 'Show password' }));
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
     expect(password).toHaveAttribute('type', 'password');
   });
 

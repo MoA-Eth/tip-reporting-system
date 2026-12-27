@@ -433,6 +433,7 @@
     "email": "Email address",
     "password": "Password",
     "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "emailError": "Enter your email address, like name@moa.gov.et",
     "passwordError": "Enter your password",
     "submit": "Sign in",

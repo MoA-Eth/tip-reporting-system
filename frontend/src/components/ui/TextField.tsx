@@ -1,4 +1,4 @@
-import { type RefObject, useRef } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   FieldError,
@@ -34,6 +34,8 @@ export interface TextFieldProps {
   className?: string;
   /** Free text a person writes in their own language: offers Ge'ez typing in Amharic and Tigrinya. */
   geez?: boolean;
+  /** A small control drawn inside the right end of a single-line input, like a show-password eye. */
+  trailing?: ReactNode;
 }
 
 const widths = { full: '', medium: 'sm:max-w-sm', short: 'sm:max-w-56' };
@@ -56,6 +58,7 @@ export function TextField({
   width = 'full',
   className = '',
   geez = false,
+  trailing,
 }: TextFieldProps) {
   const { t } = useTranslation();
   const compact = useCompactFields();
@@ -102,6 +105,20 @@ export function TextField({
             spellCheck={spellCheck}
             className={`${inputClass(invalid)} resize-y ${compact ? '!mt-1 !min-h-9 !px-2 !py-1.5 !text-sm' : ''}`}
           />
+        ) : trailing ? (
+          <div className={`relative ${widths[width]}`}>
+            <Input
+              ref={fieldRef as RefObject<HTMLInputElement>}
+              spellCheck={spellCheck}
+              className={`${inputClass(invalid)} !pe-12 ${compact ? '!mt-1 !min-h-9 !px-2 !py-1.5 !text-sm' : ''}`}
+            />
+            {/* Starts below the input's top margin so the control centres on the box itself. */}
+            <div
+              className={`absolute end-0 bottom-0 flex items-center ${compact ? 'top-1' : 'top-2'}`}
+            >
+              {trailing}
+            </div>
+          </div>
         ) : (
           <Input
             ref={fieldRef as RefObject<HTMLInputElement>}

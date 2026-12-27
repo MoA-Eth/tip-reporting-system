@@ -1,6 +1,6 @@
 import { useStaffManifest } from '@/features/staff/useStaffManifest';
 import { useTranslation } from 'react-i18next';
-import { Link, Outlet } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 import { Icon, type IconName } from '@/components/staff/Icon';
 import { FarmlandScene } from '@/components/ui/FarmlandScene';
 
@@ -9,6 +9,20 @@ const POINTS: { icon: IconName; key: 'reports' | 'confidential' | 'audit' }[] = 
   { icon: 'shieldCheck', key: 'confidential' },
   { icon: 'audit', key: 'audit' },
 ];
+
+/** Sign-in only: a way back to the public tips site, kept by the logo so it is seen first. */
+function PublicSiteLink({ className = '' }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <Link
+      to="/"
+      className={`inline-flex items-center gap-1 text-sm font-semibold !text-white ${className}`}
+    >
+      <Icon name="chevronLeft" className="size-4" />
+      {t('login.publicLink')}
+    </Link>
+  );
+}
 
 function BrandStripe() {
   return (
@@ -46,6 +60,7 @@ function Seedling({ className = '' }: { className?: string }) {
 export function StaffAuthLayout() {
   useStaffManifest();
   const { t } = useTranslation();
+  const onLogin = useLocation().pathname === '/login';
   return (
     <div className="auth-theme bg-surface flex min-h-screen flex-col text-base">
       <a
@@ -76,6 +91,7 @@ export function StaffAuthLayout() {
                 <span className="text-logo-yellow">{t('staffAuth.brandStaff')}</span>
               </p>
             </div>
+            {onLogin && <PublicSiteLink className="mt-4" />}
             <h2 id="auth-about" className="mt-10 max-w-xl text-3xl leading-tight font-bold">
               {t('staffAuth.headline')}
             </h2>
@@ -100,19 +116,19 @@ export function StaffAuthLayout() {
           </section>
 
           {/* Phones: the description is left out, so name the service above the form. */}
-          <Link
-            to="/"
-            className="flex items-center gap-3 justify-self-center !text-white no-underline lg:hidden"
-          >
-            <img src="/moa-logo.png" alt="" width={44} height={44} className="size-11" />
-            <span className="leading-tight">
-              <span className="block text-sm">{t('common.ministry')}</span>
-              <span className="block text-lg font-bold">
-                {t('staffAuth.brandTitle')}{' '}
-                <span className="text-logo-yellow">{t('staffAuth.brandStaff')}</span>
+          <div className="flex flex-col items-center gap-3 lg:hidden">
+            <Link to="/" className="flex items-center gap-3 !text-white no-underline">
+              <img src="/moa-logo.png" alt="" width={44} height={44} className="size-11" />
+              <span className="leading-tight">
+                <span className="block text-sm">{t('common.ministry')}</span>
+                <span className="block text-lg font-bold">
+                  {t('staffAuth.brandTitle')}{' '}
+                  <span className="text-logo-yellow">{t('staffAuth.brandStaff')}</span>
+                </span>
               </span>
-            </span>
-          </Link>
+            </Link>
+            {onLogin && <PublicSiteLink />}
+          </div>
 
           <main
             id="main-content"

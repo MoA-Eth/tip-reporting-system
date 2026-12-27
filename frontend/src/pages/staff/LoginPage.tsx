@@ -5,7 +5,6 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useLogin, useMe } from '@/api/auth';
 import { ApiError, NetworkError } from '@/api/client';
 import { Button } from '@/components/ui/Button';
-import { Checkbox } from '@/components/ui/Checkbox';
 import { ErrorSummary, type SummaryError } from '@/components/ui/ErrorSummary';
 import { TextField } from '@/components/ui/TextField';
 import { Icon } from '@/components/staff/Icon';
@@ -87,9 +86,9 @@ export function LoginPage() {
         <Icon name="team" className="size-6" />
         {t('login.eyebrow')}
       </p>
-      <h1 className="mt-5 mb-5 text-2xl leading-tight font-bold">{t('login.title')}</h1>
+      <h1 className="mt-6 mb-7 text-2xl leading-tight font-bold">{t('login.title')}</h1>
       <ErrorSummary errors={errors} message={errors.length === 0 ? failure : undefined} />
-      <form noValidate onSubmit={onSubmit}>
+      <form noValidate onSubmit={onSubmit} className="pb-8">
         <TextField
           id="email"
           label={t('login.email')}
@@ -100,7 +99,7 @@ export function LoginPage() {
           autoComplete="username"
           spellCheck={false}
           error={fieldError('email')}
-          className="!mb-5"
+          className="!mb-7"
         />
         <TextField
           id="password"
@@ -111,14 +110,24 @@ export function LoginPage() {
           autoComplete="current-password"
           spellCheck={false}
           error={fieldError('password')}
-          className="!mb-4"
+          className="!mb-3"
+          trailing={
+            <button
+              type="button"
+              aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((shown) => !shown)}
+              className="text-ink-muted hover:text-ink focus-visible:outline-focus-ring me-1 inline-flex size-10 items-center justify-center rounded-[var(--radius-control)] focus-visible:outline-2"
+            >
+              <Icon name={showPassword ? 'eyeOff' : 'eye'} className="size-5" />
+            </button>
+          }
         />
-        <Checkbox
-          id="show-password"
-          label={t('login.showPassword')}
-          checked={showPassword}
-          onChange={setShowPassword}
-        />
+        <p className="mb-8 text-end text-sm">
+          <Link to="/forgot-password">
+            {t('login.forgot')} {t('login.forgotLink')}
+          </Link>
+        </p>
         <Button type="submit" isDisabled={login.isPending} className="w-full">
           <span className="inline-flex items-center gap-2">
             <Icon name="signIn" className="size-5" />
@@ -126,18 +135,6 @@ export function LoginPage() {
           </span>
         </Button>
       </form>
-      <div className="bg-brand/5 border-brand/20 text-ink mt-5 flex justify-center gap-3 rounded-[var(--radius-control)] border p-3 text-sm">
-        <Icon name="key" className="text-brand mt-0.5 size-4" />
-        <p>
-          {t('login.forgot')} <Link to="/forgot-password">{t('login.forgotLink')}</Link>
-        </p>
-      </div>
-      <p className="mt-4 text-center text-sm">
-        <Link to="/" className="inline-flex items-center gap-1">
-          <Icon name="chevronLeft" className="size-4" />
-          {t('login.publicLink')}
-        </Link>
-      </p>
     </>
   );
 }
