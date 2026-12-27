@@ -1,3 +1,4 @@
+import { useStaffManifest } from '@/features/staff/useStaffManifest';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet } from 'react-router';
 import { Icon, type IconName } from '@/components/staff/Icon';
@@ -43,6 +44,7 @@ function Seedling({ className = '' }: { className?: string }) {
  * beside the form; phones show only the service name above the form.
  */
 export function StaffAuthLayout() {
+  useStaffManifest();
   const { t } = useTranslation();
   return (
     <div className="auth-theme bg-surface flex min-h-screen flex-col text-base">

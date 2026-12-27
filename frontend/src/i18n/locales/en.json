@@ -357,6 +357,7 @@
     "settings": "Settings",
     "users": "Users and roles",
     "categories": "Tip categories",
+    "poster": "Tip-off poster",
     "changePassword": "Change password",
     "signOut": "Sign out",
     "menu": "Menu",
@@ -369,7 +370,9 @@
     "accountMenu": "Account: {{name}}",
     "subPages": "{{name}} pages",
     "serviceLevels": "Service levels",
-    "roles": "Permissions"
+    "roles": "Permissions",
+    "unseenCount_one": "{{count}} tip you have not opened",
+    "unseenCount_other": "{{count}} tips you have not opened"
   },
   "decisionResponse": {
     "title": "Record paper decision",
@@ -443,14 +446,25 @@
   },
   "forgotPassword": {
     "title": "Forgotten your password?",
-    "lead": "Enter your work email address. We will let the administrators know, and one of them will give you a temporary password.",
+    "lead": "Enter your work email address. We will text a code to the mobile number on your account so you can choose a new password.",
     "email": "Work email address",
-    "submit": "Ask for a new password",
+    "submit": "Send me a code",
     "sending": "Sending…",
     "sentTitle": "Request sent",
     "sentBody": "If {{email}} belongs to a staff account, the administrators can now see your request.",
     "sentNext": "An administrator will check it is you, then give you a temporary password in person or by phone. If it is urgent, contact an administrator directly.",
-    "backToSignIn": "Back to sign in"
+    "backToSignIn": "Back to sign in",
+    "codeTitle": "Check your phone",
+    "codeBody": "If {{email}} belongs to a staff account with a mobile number, we have sent it a 6-digit code by SMS. The code works for 10 minutes.",
+    "noPhone": "No text after a few minutes? If your account has no mobile number, your request has gone to the administrators instead. One of them will check it is you and give you a temporary password.",
+    "code": "Code from the text message",
+    "codeError": "Enter the 6-digit code from the text message",
+    "setPassword": "Set new password",
+    "resend": "Send a new code",
+    "resent": "If the account has a mobile number, a new code is on its way.",
+    "doneTitle": "Password changed",
+    "doneBody": "Your new password is set. You have been signed out everywhere else, so sign in again with your new password.",
+    "signIn": "Sign in"
   },
   "staffAuth": {
     "headline": "Review and follow up every tip",
@@ -862,7 +876,14 @@
     "newTipsNone": "No new tips are waiting. Every tip has been taken up.",
     "byCategoryTitle": "Tips by category",
     "byPlaceTitle": "Where it happened",
-    "byPlaceNone": "No tips name a department yet."
+    "byPlaceNone": "No tips name a department yet.",
+    "periods": {
+      "label": "Period",
+      "today": "Today",
+      "week": "Last 7 days",
+      "month": "This month",
+      "all": "All time"
+    }
   },
   "channels": {
     "WEB": "Website",
@@ -872,6 +893,8 @@
     "title": "Tips",
     "queueTitle": "Case queue",
     "queueLead": "Review, assign and monitor tips from the web and SMS.",
+    "leadSenior": "Every tip reported to the ministry, newest first.",
+    "receivedToday": "Today",
     "export": "Export cases",
     "slaTarget": "SLA target",
     "open": "Open",
@@ -906,11 +929,13 @@
     "views": {
       "label": "Quick views",
       "all": "All cases",
+      "unseen": "New cases",
       "mine": "My cases",
       "today": "Due today",
       "overdue": "Overdue",
       "waiting": "Awaiting response"
-    }
+    },
+    "newForYou": "New"
   },
   "caseView": {
     "handling": "Handling",
@@ -1027,7 +1052,14 @@
       "REJECTED": "This case was rejected.",
       "DUPLICATE": "This case was marked as a duplicate.",
       "WITHDRAWN": "The reporter withdrew this case."
-    }
+    },
+    "nextNew": "Next new tip",
+    "nextNewLeft_one": "{{count}} left",
+    "nextNewLeft_other": "{{count}} left",
+    "noAnswers": "No answers given.",
+    "showUnanswered_one": "Show {{count}} unanswered question",
+    "showUnanswered_other": "Show {{count}} unanswered questions",
+    "hideUnanswered": "Hide unanswered questions"
   },
   "actorTypes": {
     "PUBLIC": "Member of the public",
@@ -1195,12 +1227,14 @@
     "searchPlaceholder": "Name or email address",
     "showing_one": "Showing {{from}}–{{to}} of {{total}} user",
     "showing_other": "Showing {{from}}–{{to}} of {{total}} users",
-    "noneFound": "No users match your search."
+    "noneFound": "No users match your search.",
+    "phone": "Mobile number",
+    "phoneHint": "For password reset codes by SMS, like 0911 234 567. Without one, a forgotten password comes to the administrators."
   },
   "categories": {
     "title": "Tip categories",
-    "lead": "The tip categories people choose from on the tip form. A report can name several.",
-    "howItWorks": "Hiding a category removes it from the form; reports that already name it keep it. Sensitive categories are marked for restricted handling. Categories from the old tip form are kept, hidden, for the reports filed under them.",
+    "lead": "Categories people pick on the tip form. A tip can have several.",
+    "howItWorks": "Hidden categories leave the form but stay on existing tips. Sensitive ones get restricted handling. Old-form categories stay hidden for their past tips.",
     "addTop": "Add a category",
     "addTopTitle": "Add a tip category",
     "addSub": "Add subcategory",
@@ -1283,6 +1317,10 @@
     "roles": {
       "title": "Permissions",
       "body": "What each role may see and do: dashboard, reports, audit log, every case or only their own, the reporter’s identity, notes and committees."
+    },
+    "poster": {
+      "title": "Tip-off poster",
+      "body": "A printable A4 poster with a QR code to the tip-off page and SMS 6031, in Amharic and English, for offices and notice boards."
     }
   },
   "sms": {
@@ -1327,7 +1365,7 @@
   "header": {
     "nav": "Main",
     "home": "Home",
-    "title": "EthicsPoint – Tip Reporting",
+    "title": "Tip Reporting",
     "signIn": "Sign In",
     "workspace": "Staff workspace",
     "complaint": "EthicsPoint",
@@ -1718,6 +1756,17 @@
     "unitShown": "Offered in the lists of departments.",
     "unitHidden": "Not offered in the lists of departments.",
     "unitHiddenAbove": "Not offered, because a unit above it is hidden.",
-    "about": "About {{name}}"
+    "about": "About {{name}}",
+    "newForYou": "You have not opened this tip yet."
+  },
+  "poster": {
+    "title": "Tip-off poster",
+    "lead": "Print it, or save it as a PDF, for ministry offices, regional bureaus and notice boards. The QR code opens the address below.",
+    "address": "The QR code opens",
+    "addressCheck": "Check this is the public address people should use before printing many copies. Open this page from the public site address, not a test or internal one.",
+    "print": "Print or save as PDF",
+    "scan": "Scan the code to report",
+    "sms": "Or send an SMS to",
+    "org": "Ministry of Agriculture"
   }
 }

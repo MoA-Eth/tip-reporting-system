@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { StaffTexts } from '../auth/staff-texts.js';
 import { ComplainantUpdates } from '../complaints/complainant-updates.js';
 import type { Env } from '../config/env.js';
 import { SmsService } from './sms.service.js';
@@ -14,6 +15,7 @@ export class KannelGateway implements OnModuleInit {
     private readonly config: ConfigService<Env, true>,
     private readonly sms: SmsService,
     private readonly updates: ComplainantUpdates,
+    private readonly staffTexts: StaffTexts,
   ) {}
 
   get enabled(): boolean {
@@ -31,6 +33,8 @@ export class KannelGateway implements OnModuleInit {
       return;
     }
     this.updates.listen((complaintId) => this.sendCaseUpdate(complaintId));
+    // Registered after the SMPP link (module order), so Kannel sends staff texts when both are set.
+    this.staffTexts.use((number, text) => this.send(number, text));
     void this.sendQueuedUpdates();
   }
 

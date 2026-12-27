@@ -20,6 +20,8 @@ export interface UserListItem {
   jobTitle: string | null;
   /** Case officers' work unit. */
   workUnitId: string | null;
+  /** Mobile for password reset codes (E.164), or null. */
+  phone: string | null;
   isActive: boolean;
   mustChangePassword: boolean;
   lockedUntil: string | null;
@@ -42,6 +44,7 @@ const toItem = (user: StaffUser, now = new Date()): UserListItem => ({
   role: user.role,
   jobTitle: user.jobTitle,
   workUnitId: user.workUnitId,
+  phone: user.phone,
   isActive: user.isActive,
   mustChangePassword: user.mustChangePassword,
   lockedUntil: user.lockedUntil && user.lockedUntil > now ? user.lockedUntil.toISOString() : null,
@@ -128,6 +131,7 @@ export class UsersService {
             role: dto.role,
             jobTitle: dto.jobTitle ?? null,
             workUnitId,
+            phone: dto.phone ?? null,
             passwordHash,
             mustChangePassword: true,
           },
@@ -144,6 +148,8 @@ export class UsersService {
             role: dto.role,
             jobTitle: dto.jobTitle ?? '',
             workUnitId,
+            // Whether a number was given, not the number: the audit log keeps no phone numbers.
+            phone: dto.phone ? 'set' : 'none',
           },
           meta,
         });
@@ -206,6 +212,15 @@ export class UsersService {
         changes.jobTitle = dto.jobTitle;
         before.jobTitle = user.jobTitle ?? '';
         after.jobTitle = dto.jobTitle ?? '';
+      }
+      if (dto.phone !== undefined && dto.phone !== user.phone) {
+        changes.phone = dto.phone;
+        // Whether it was set, not the numbers: the audit log keeps no phone numbers.
+        before.phone = user.phone ? 'set' : 'none';
+        after.phone = dto.phone ? 'changed' : 'removed';
+        // A code sent to the old number must not work any more.
+        changes.resetCodeHash = null;
+        changes.resetCodeExpiresAt = null;
       }
       if (roleChanges && dto.role) {
         changes.role = dto.role;

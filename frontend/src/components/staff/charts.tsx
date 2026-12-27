@@ -17,9 +17,12 @@ export function StatTile({
   tone,
   icon,
   share,
+  to,
 }: {
   label: string;
   value: number;
+  /** Opens the cases behind the figure: the whole tile is one link, an easy target on a phone. */
+  to?: string;
   note?: string;
   /** Red figure, for counts that need action (overdue). */
   tone?: 'danger';
@@ -31,8 +34,10 @@ export function StatTile({
 }) {
   const { i18n } = useTranslation();
   const danger = tone === 'danger' && value > 0;
-  return (
-    <div className="border-line-soft bg-surface relative overflow-hidden rounded-[var(--radius-card)] border px-5 pt-5 pb-4 shadow-[0_1px_2px_rgb(0_0_0/0.05)]">
+  const box =
+    'border-line-soft bg-surface relative block overflow-hidden rounded-[var(--radius-card)] border px-5 pt-5 pb-4 shadow-[0_1px_2px_rgb(0_0_0/0.05)]';
+  const body = (
+    <>
       <span
         aria-hidden
         className={`absolute inset-x-0 top-0 h-1 ${danger ? 'bg-error' : 'bg-brand'}`}
@@ -62,7 +67,14 @@ export function StatTile({
         </span>
       )}
       {note && <p className="text-ink-muted mt-2 text-sm">{note}</p>}
-    </div>
+    </>
+  );
+  return to ? (
+    <Link to={to} className={`${box} hover:border-brand !text-ink !no-underline`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={box}>{body}</div>
   );
 }
 

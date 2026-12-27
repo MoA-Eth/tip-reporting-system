@@ -50,8 +50,26 @@ export function storedLanguage(): Language {
   }
 }
 
+/** A language asked for in the address (?lang=am, as the tip-off poster QR code does), if any. */
+function requestedLanguage(): Language | undefined {
+  try {
+    const value = new URLSearchParams(globalThis.location?.search ?? '').get('lang');
+    return isLanguage(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The address wins for this visit only; the saved choice on the device is left as it is.
+let requested = requestedLanguage();
+
+/** The public pages' language: the one in the address for this visit, else the saved choice. */
+export function visitorLanguage(): Language {
+  return requested ?? storedLanguage();
+}
+
 const i18n = createInstance();
-const initial = storedLanguage();
+const initial = visitorLanguage();
 void i18n
   .use(initReactI18next)
   .init({
@@ -75,13 +93,14 @@ const syncDocumentLanguage = (language: string) => {
 syncDocumentLanguage(i18n.language);
 i18n.on('languageChanged', syncDocumentLanguage);
 
-/** Switches language and remembers the choice on this device. */
 /** Shows the page in a language (loading it first if needed) without changing the saved choice. */
 export function showLanguage(language: Language): Promise<unknown> {
   return loadLanguage(language).then(() => i18n.changeLanguage(language));
 }
 
+/** Switches language and remembers the choice on this device. */
 export function chooseLanguage(language: Language): void {
+  requested = undefined;
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, language);
   } catch {

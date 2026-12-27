@@ -157,11 +157,13 @@ const CREATE_FIELDS: Record<string, string> = {
   fullName: 'user-name',
   role: 'user-role',
   jobTitle: 'user-title',
+  phone: 'user-phone',
   workUnitId: 'user-unit',
 };
 const EDIT_FIELDS: Record<string, string> = {
   fullName: 'edit-name',
   jobTitle: 'edit-title',
+  phone: 'edit-phone',
   workUnitId: 'edit-unit',
 };
 
@@ -186,6 +188,36 @@ function useFormFailure(error: unknown, fields: Record<string, string>): string 
   return errorMessage(t, error);
 }
 
+/** Where password reset codes are texted. Optional: without it, resets go through the administrators. */
+function PhoneField({
+  id,
+  value,
+  onChange,
+  error,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <TextField
+      id={id}
+      label={t('users.phone')}
+      hint={t('users.phoneHint')}
+      optional
+      value={value}
+      onChange={onChange}
+      type="tel"
+      inputMode="tel"
+      autoComplete="off"
+      maxLength={20}
+      error={error}
+    />
+  );
+}
+
 const NAME_MAX = 150;
 const EMAIL_MAX = 254;
 
@@ -195,6 +227,7 @@ function CreateUserForm({ onCreated }: { onCreated: (result: UserWithTemporaryPa
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [jobTitle, setJobTitle] = useState('');
+  const [phone, setPhone] = useState('');
   const [role, setRole] = useState<StaffRole | null>(null);
   const [workUnitId, setWorkUnitId] = useState<string | null>(null);
   const [errors, setErrors] = useState<SummaryError[]>([]);
@@ -222,6 +255,7 @@ function CreateUserForm({ onCreated }: { onCreated: (result: UserWithTemporaryPa
         email: email.trim(),
         fullName: fullName.trim(),
         jobTitle: jobTitle.trim() || null,
+        phone: phone.trim() || null,
         role,
         workUnitId: UNIT_ROLES.includes(role) ? workUnitId : null,
       },
@@ -270,6 +304,12 @@ function CreateUserForm({ onCreated }: { onCreated: (result: UserWithTemporaryPa
         autoComplete="off"
         error={fieldError('user-title')}
       />
+      <PhoneField
+        id="user-phone"
+        value={phone}
+        onChange={setPhone}
+        error={fieldError('user-phone')}
+      />
       <WorkUnitPicker
         id="user-unit"
         role={role}
@@ -299,6 +339,7 @@ function EditUserForm({
   const update = useUpdateUser();
   const [fullName, setFullName] = useState(user.fullName);
   const [jobTitle, setJobTitle] = useState(user.jobTitle ?? '');
+  const [phone, setPhone] = useState(user.phone ?? '');
   const [role, setRole] = useState<StaffRole>(user.role);
   const [workUnitId, setWorkUnitId] = useState<string | null>(user.workUnitId);
   const [isActive, setIsActive] = useState(user.isActive);
@@ -322,6 +363,7 @@ function EditUserForm({
         id: user.id,
         fullName: fullName.trim(),
         jobTitle: jobTitle.trim() || null,
+        phone: phone.trim() || null,
         role,
         workUnitId: UNIT_ROLES.includes(role) ? workUnitId : null,
         isActive,
@@ -358,6 +400,12 @@ function EditUserForm({
         maxLength={80}
         autoComplete="off"
         error={errors.find((x) => x.id === 'edit-title')?.message}
+      />
+      <PhoneField
+        id="edit-phone"
+        value={phone}
+        onChange={setPhone}
+        error={errors.find((x) => x.id === 'edit-phone')?.message}
       />
       {isSelf ? (
         <p className="bg-surface-muted text-ink-muted mb-6 rounded-[var(--radius-control)] px-4 py-3">

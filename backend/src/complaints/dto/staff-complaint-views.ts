@@ -28,6 +28,8 @@ export interface StaffWorkUnitRef {
 
 export interface StaffComplaintListItem {
   id: string;
+  /** The signed-in person has opened this case at least once (from the audit log's views). */
+  seen: boolean;
   referenceNumber: string;
   /** The start of the description, for scanning a list. */
   summary: string;

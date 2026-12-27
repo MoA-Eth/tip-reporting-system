@@ -32,7 +32,7 @@ import {
 } from './auth.decorators.js';
 import { AuthService, type StaffUserView } from './auth.service.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
-import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ForgotPasswordDto, ResetWithCodeDto } from './dto/forgot-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { hasCsrfHeader, SESSION_COOKIE } from './session-token.js';
 
@@ -89,7 +89,10 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
-  @ApiOperation({ summary: 'Ask the administrators for a new password' })
+  @ApiOperation({
+    summary:
+      "Forgot password: texts a one-time code to the account's mobile, or asks the administrators",
+  })
   @ApiAcceptedResponse({
     description: 'Always the same answer, whether or not the email address has an account',
   })
@@ -100,6 +103,23 @@ export class AuthController {
   ): Promise<void> {
     this.requireCsrfHeader(req);
     await this.auth.requestPasswordReset(dto.email, meta);
+  }
+
+  @Post('reset-password')
+  @Public()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
+  @ApiOperation({
+    summary: 'Set a new password with the code sent by SMS; signs out every session',
+  })
+  @ApiNoContentResponse({ description: 'Password changed; sign in with it' })
+  async resetPassword(
+    @Body() dto: ResetWithCodeDto,
+    @Req() req: Request,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<void> {
+    this.requireCsrfHeader(req);
+    await this.auth.resetWithCode(dto, meta);
   }
 
   @Post('logout')

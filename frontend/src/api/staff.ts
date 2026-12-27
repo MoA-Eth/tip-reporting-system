@@ -185,6 +185,8 @@ export interface StaffWorkUnitRef {
 
 export interface StaffComplaintListItem {
   id: string;
+  /** The signed-in person has opened it at least once; unopened ones show as "New". */
+  seen: boolean;
   referenceNumber: string;
   /** The start of the description. */
   summary: string;
@@ -381,7 +383,10 @@ export interface ComplaintFilters {
   assignee?: string;
   priority?: string;
   due?: string;
-  /** awaiting_info: waiting for the complainant; appeal: an appeal not yet answered. */
+  /**
+   * awaiting_info: waiting for the complainant; appeal: an appeal not yet answered; unseen: never
+   * opened by the signed-in person.
+   */
   flag?: string;
   from?: string;
   to?: string;
@@ -468,6 +473,55 @@ export function useMarkNotificationsRead() {
   });
 }
 
+/** How many cases the signed-in person has never opened ("New cases"). */
+export function useUnseenCount(enabled = true) {
+  return useQuery({
+    queryKey: ['staff', 'complaints', 'unseen-count'],
+    queryFn: () =>
+      api.background<Page<StaffComplaintListItem>>('/staff/complaints', {
+        flag: 'unseen',
+        pageSize: 1,
+      }),
+    select: (page) => page.total,
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+/**
+ * The newest case this person has not opened, other than the one on screen: the "Next new tip"
+ * button. Refreshed when a case is opened (see useStaffComplaint).
+ */
+export function useNextUnseen(currentId: string) {
+  return useQuery({
+    queryKey: ['staff', 'complaints', 'next-unseen', currentId],
+    queryFn: () =>
+      api.background<Page<StaffComplaintListItem>>('/staff/complaints', {
+        flag: 'unseen',
+        pageSize: 2,
+      }),
+    select: (page) => ({
+      next: page.items.find((item) => item.id !== currentId) ?? null,
+      left: page.total - (page.items.some((item) => item.id === currentId) ? 1 : 0),
+    }),
+  });
+}
+
+/** How many cases match the filters: the counters above a senior manager's list on a phone. */
+export function useCaseCount(filters: ComplaintFilters, enabled = true) {
+  return useQuery({
+    queryKey: ['staff', 'complaints', 'count', filters],
+    queryFn: () =>
+      api.background<Page<StaffComplaintListItem>>('/staff/complaints', {
+        ...filters,
+        pageSize: 1,
+      }),
+    select: (page) => page.total,
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
 /** How many cases wait for a senior manager's decision (the senior managers' menu badge). */
 export function useAwaitingDecisionCount(enabled: boolean) {
   return useQuery({
@@ -488,9 +542,17 @@ export const attachmentUrl = (complaintId: string, attachmentId: string) =>
   `/api/staff/complaints/${encodeURIComponent(complaintId)}/attachments/${encodeURIComponent(attachmentId)}`;
 
 export function useStaffComplaint(id: string, enabled = true) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: ['staff', 'complaint', id],
-    queryFn: () => api.get<StaffComplaintDetail>(`/staff/complaints/${encodeURIComponent(id)}`),
+    queryFn: async () => {
+      const detail = await api.get<StaffComplaintDetail>(
+        `/staff/complaints/${encodeURIComponent(id)}`,
+      );
+      // Opening a case takes it off "New cases": refresh the lists and the count.
+      void client.invalidateQueries({ queryKey: ['staff', 'complaints'] });
+      return detail;
+    },
     enabled,
     // Each fetch is an audited view; do not refetch silently.
     staleTime: Infinity,
@@ -705,6 +767,8 @@ export interface UserListItem {
   /** Position, e.g. "Legal officer". */
   jobTitle: string | null;
   workUnitId: string | null;
+  /** Mobile for password reset codes (+2519...), or null. */
+  phone: string | null;
   isActive: boolean;
   mustChangePassword: boolean;
   lockedUntil: string | null;
@@ -770,6 +834,7 @@ export function useCreateUser() {
       fullName: string;
       role: StaffRole;
       jobTitle?: string | null;
+      phone?: string | null;
       workUnitId?: string | null;
     }) => api.post<UserWithTemporaryPassword>('/staff/users', body),
     onSuccess: () => client.invalidateQueries({ queryKey: USERS_KEY }),
@@ -787,6 +852,7 @@ export function useUpdateUser() {
       fullName?: string;
       role?: StaffRole;
       jobTitle?: string | null;
+      phone?: string | null;
       workUnitId?: string | null;
       isActive?: boolean;
     }) => api.patch<UserListItem>(`/staff/users/${id}`, body),

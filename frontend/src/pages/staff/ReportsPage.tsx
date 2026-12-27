@@ -1,3 +1,4 @@
+import { useRowLink } from '@/features/lists/useRowLink';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -33,19 +34,20 @@ import {
   type ToolbarFilter,
 } from '@/features/lists/PageToolbar';
 import { localized } from '@/lib/format';
-import { Icon } from '@/components/staff/Icon';
+import { Icon, type IconName } from '@/components/staff/Icon';
 import { DateInput, PageHeader, SmallButton, tdClass, thClass } from '@/components/staff/controls';
 import { QueryError } from '@/components/staff/QueryError';
 import { toast } from '@/components/staff/Toasts';
 import { errorMessage } from '@/lib/errors';
-import { formatCalendarDate, formatDateTime, formatMediumDate, formatNumber } from '@/lib/format';
+import {
+  addisToday,
+  formatCalendarDate,
+  formatDateTime,
+  formatMediumDate,
+  formatNumber,
+} from '@/lib/format';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Today in Addis Ababa, as YYYY-MM-DD. */
-function addisToday(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa' }).format(now);
-}
 
 const iso = (year: number, month: number, day: number) =>
   new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
@@ -193,6 +195,9 @@ export function ReportsPage() {
   const filterText = (key: (typeof REPORT_FILTERS)[number], value: string, label: string) =>
     `${toolbarFilters[REPORT_FILTERS.indexOf(key)]?.label ?? key}: ${shownValue(key, value, label)}`;
 
+  /** 0 to 1 of the cases received, for the bar under a figure. */
+  const share = (count: number) =>
+    data && data.totals.received > 0 ? count / data.totals.received : undefined;
   const percent = (count: number) =>
     data && data.totals.received > 0
       ? t('reports.percentOfReceived', {
@@ -356,9 +361,10 @@ export function ReportsPage() {
             </p>
           )}
 
-          <dl className="border-line-soft bg-surface mt-3 grid grid-cols-2 overflow-hidden rounded-[var(--radius-card)] border sm:grid-cols-3 lg:grid-cols-5 print:grid-cols-5">
+          <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 print:grid-cols-5 print:gap-2">
             <Figure
               label={t('reports.received')}
+              icon="inbox"
               value={formatNumber(totals.received, i18n.language)}
               note={t('reports.split', {
                 complaints: formatNumber(totals.complaints, i18n.language),
@@ -367,21 +373,31 @@ export function ReportsPage() {
             />
             <Figure
               label={t('reports.open')}
+              icon="clock"
               value={formatNumber(totals.open, i18n.language)}
+              share={share(totals.open)}
               note={percent(totals.open)}
             />
             <Figure
               label={t('reports.resolved')}
+              icon="check"
+              tone="good"
               value={formatNumber(totals.resolved, i18n.language)}
+              share={share(totals.resolved)}
               note={percent(totals.resolved)}
             />
             <Figure
               label={t('reports.rejected')}
+              icon="close"
+              tone="muted"
               value={formatNumber(totals.rejected, i18n.language)}
+              share={share(totals.rejected)}
               note={percent(totals.rejected)}
             />
             <Figure
               label={t('reports.averageDays')}
+              icon="calendar"
+              className="col-span-2 sm:col-span-1"
               value={
                 data.averageDaysToClose === null
                   ? t('reports.notYet')
@@ -405,13 +421,62 @@ export function ReportsPage() {
   );
 }
 
-/** One figure in the summary strip, with a thin rule between figures. */
-function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
+/** Accent colours: brand for counts, green for cases finished, grey for those turned away. */
+const FIGURE_TONES = {
+  brand: { strip: 'bg-brand', badge: 'bg-brand/10 text-brand', bar: 'bg-brand' },
+  good: { strip: 'bg-logo-green', badge: 'bg-[#cce2d8] text-[#005a30]', bar: 'bg-logo-green' },
+  muted: {
+    strip: 'bg-rule-strong',
+    badge: 'bg-surface-muted text-ink-muted',
+    bar: 'bg-rule-strong',
+  },
+} as const;
+
+/** One figure in the summary: a card like the dashboard's, with its share of the cases received. */
+function Figure({
+  label,
+  value,
+  note,
+  icon,
+  tone = 'brand',
+  share,
+  className = '',
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  icon: IconName;
+  /** Grid placement, e.g. the odd last card spanning both columns on a phone. */
+  className?: string;
+  tone?: keyof typeof FIGURE_TONES;
+  /** 0 to 1, drawn as a thin bar (the note says what it is a share of). */
+  share?: number;
+}) {
+  const colours = FIGURE_TONES[tone];
   return (
-    <div className="border-line-soft -mt-px -ml-px border-t border-l px-4 py-3">
-      <dt className="text-ink-muted text-sm font-semibold">{label}</dt>
-      <dd className="mt-0.5 text-2xl leading-tight font-semibold">{value}</dd>
-      {note && <dd className="text-ink-muted text-sm">{note}</dd>}
+    <div
+      className={`border-line-soft bg-surface relative overflow-hidden rounded-[var(--radius-card)] border px-4 pt-4 pb-3 shadow-[0_1px_2px_rgb(0_0_0/0.05)] print:shadow-none ${className}`}
+    >
+      <span aria-hidden className={`absolute inset-x-0 top-0 h-1 ${colours.strip}`} />
+      <div className="flex items-start justify-between gap-2">
+        <dt className="text-ink-muted text-sm font-semibold">{label}</dt>
+        <span
+          aria-hidden
+          className={`grid size-8 shrink-0 place-items-center rounded-full print:hidden ${colours.badge}`}
+        >
+          <Icon name={icon} className="size-4" />
+        </span>
+      </div>
+      <dd className="mt-1 text-3xl leading-tight font-bold tabular-nums">{value}</dd>
+      {share !== undefined && (
+        <dd aria-hidden className="bg-surface-muted mt-2 h-1.5 rounded-full">
+          <span
+            className={`block h-1.5 rounded-full ${colours.bar}`}
+            style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }}
+          />
+        </dd>
+      )}
+      {note && <dd className="text-ink-muted mt-1.5 text-sm">{note}</dd>}
     </div>
   );
 }
@@ -424,6 +489,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
 const CASE_PAGE_SIZE = 25;
 
 function CaseTable({ data }: { data: ReportSummary }) {
+  const rowLink = useRowLink();
   const [chosenPage, setPage] = useState(1);
   // New filters can leave fewer pages than the one chosen.
   const page = Math.min(chosenPage, Math.max(1, Math.ceil(data.cases.length / CASE_PAGE_SIZE)));
@@ -479,9 +545,10 @@ function CaseTable({ data }: { data: ReportSummary }) {
               {data.cases.map((item, index) => (
                 <tr
                   key={item.id}
-                  className={
+                  {...rowLink(`/complaints/${item.id}`)}
+                  className={`hover:bg-row-hover cursor-pointer transition-colors ${
                     index < first || index >= first + CASE_PAGE_SIZE ? 'hidden print:table-row' : ''
-                  }
+                  }`}
                 >
                   <th scope="row" className={`${tdClass} text-left font-normal whitespace-nowrap`}>
                     <Link to={`/complaints/${item.id}`}>{item.referenceNumber}</Link>

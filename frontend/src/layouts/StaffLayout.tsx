@@ -1,3 +1,4 @@
+import { useStaffManifest } from '@/features/staff/useStaffManifest';
 import { CompactFieldsContext } from '@/components/ui/fieldSize';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +17,7 @@ import { useLiveNotifications } from '@/features/notifications/useLiveNotificati
 import { ToastRegion } from '@/components/staff/Toasts';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useLogout, useMe, type StaffRole, type StaffUser } from '@/api/auth';
-import { useAwaitingDecisionCount, useResetRequestCount } from '@/api/staff';
+import { useAwaitingDecisionCount, useResetRequestCount, useUnseenCount } from '@/api/staff';
 import { IconButton, SmallButton } from '@/components/staff/controls';
 import { Icon, type IconName } from '@/components/staff/Icon';
 import {
@@ -68,6 +69,7 @@ function useNavItems(user: StaffUser): { work: NavItem[]; admin: NavItem[] } {
   const resetRequests = useResetRequestCount(user.role === 'ADMIN').data ?? 0;
   const awaitingMenu = can(user, 'AWAITING_DECISION_MENU');
   const awaiting = useAwaitingDecisionCount(awaitingMenu).data ?? 0;
+  const unseen = useUnseenCount(CASE_READERS.includes(user.role)).data ?? 0;
   const requestsBadge = {
     count: resetRequests,
     label: t('staffNav.resetRequests', { count: resetRequests }),
@@ -104,6 +106,7 @@ function useNavItems(user: StaffUser): { work: NavItem[]; admin: NavItem[] } {
               to: '/complaints',
               label: t('staffNav.complaints'),
               icon: 'inbox' as const,
+              badge: { count: unseen, label: t('staffNav.unseenCount', { count: unseen }) },
             },
           ]
         : []),
@@ -147,6 +150,7 @@ function useNavItems(user: StaffUser): { work: NavItem[]; admin: NavItem[] } {
                 { to: '/settings/work-units', label: t('staffNav.workUnits') },
                 { to: '/settings/service-levels', label: t('staffNav.serviceLevels') },
                 { to: '/settings/roles', label: t('staffNav.roles') },
+                { to: '/settings/poster', label: t('staffNav.poster') },
               ],
             },
           ]
@@ -323,15 +327,24 @@ interface Crumb {
 /** Where the page sits in the menu, e.g. "Settings › Users", with "Details" for a record. */
 function useCrumbs(user: StaffUser): Crumb[] {
   const { t } = useTranslation();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { work, admin } = useNavItems(user);
   const under = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
   const path = pathname.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(search);
 
   if (path === '/change-password') return [{ label: t('staffNav.changePassword') }];
   for (const item of [...work, ...admin]) {
+    // A menu item that is a filtered list (e.g. Awaiting decision: /complaints?status=...) is the
+    // page only while that filter is on; otherwise the plain list (All cases) is.
+    if (item.search) {
+      const wanted = [...new URLSearchParams(item.search)];
+      if (path !== item.to || !wanted.every(([key, value]) => params.get(key) === value)) continue;
+    }
     const child = item.children?.find((c) => under(c.to));
-    const crumbs: Crumb[] = [{ label: item.label, to: item.to }];
+    const crumbs: Crumb[] = [
+      { label: item.label, to: item.search ? `${item.to}?${item.search}` : item.to },
+    ];
     let last = item.to;
     if (child) {
       crumbs.push({ label: child.label, to: child.to });
@@ -498,6 +511,7 @@ function TopBar({ user }: { user: StaffUser }) {
  * signed-in user who has chosen their own password.
  */
 export function StaffLayout() {
+  useStaffManifest();
   const { t } = useTranslation();
   const location = useLocation();
   const me = useMe();

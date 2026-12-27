@@ -79,3 +79,8 @@ export function localized(name: LocalizedName, language: string): string {
   const translated = language === 'en' ? null : name[language as keyof LocalizedName];
   return translated || name.en;
 }
+
+/** Today in Addis Ababa, as YYYY-MM-DD. */
+export function addisToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa' }).format(now);
+}

@@ -63,7 +63,7 @@
   "header": {
     "nav": "ዋና ማውጫ",
     "home": "መነሻ",
-    "title": "EthicsPoint – የጥቆማ አገልግሎት",
+    "title": "የጥቆማ አገልግሎት",
     "signIn": "ይግቡ",
     "workspace": "የሠራተኞች መሥሪያ",
     "complaint": "EthicsPoint",
@@ -396,5 +396,10 @@
   },
   "typing": {
     "geez": "በአማርኛ ፊደል ይጻፉ (selam → ሰላም)"
+  },
+  "poster": {
+    "scan": "ለመጠቆም ኮዱን ይቃኙ",
+    "sms": "ወይም በአጭር መልዕክት ይላኩ",
+    "org": "የግብርና ሚኒስቴር"
   }
 }

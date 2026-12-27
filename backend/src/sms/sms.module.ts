@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module.js';
 import { ComplaintsModule } from '../complaints/complaints.module.js';
 import { SmppLink } from './smpp-link.service.js';
 import { KannelGateway } from './kannel-gateway.service.js';
@@ -11,7 +12,7 @@ import { SmsService } from './sms.service.js';
  * operator's SMS centre (SMPP).
  */
 @Module({
-  imports: [ComplaintsModule],
+  imports: [AuthModule, ComplaintsModule],
   controllers: [SmsController, KannelController],
   providers: [SmsService, SmppLink, KannelGateway],
 })

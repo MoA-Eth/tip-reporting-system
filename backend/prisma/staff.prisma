@@ -37,7 +37,15 @@ model StaffUser {
   passwordChangedAt   DateTime?             @map("password_changed_at") @db.Timestamptz(3)
   /// The user asked on the sign-in page for a new password. Cleared by a reset or a sign-in.
   resetRequestedAt    DateTime?             @map("reset_requested_at") @db.Timestamptz(3)
-  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Mobile number in E.164 (+2519...), set by an administrator: where password reset codes go.
+  phone               String?               @db.VarChar(16)
+  /// "Forgot password" by SMS: SHA-256 of the one-time code (never the code), its expiry, the
+  /// wrong tries so far and when it was sent (one code a minute). Cleared once used or used up.
+  resetCodeHash       String?               @map("reset_code_hash") @db.VarChar(64)
+  resetCodeExpiresAt  DateTime?             @map("reset_code_expires_at") @db.Timestamptz(3)
+  resetCodeAttempts   Int                   @default(0) @map("reset_code_attempts")
+  resetCodeSentAt     DateTime?             @map("reset_code_sent_at") @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions            StaffSession[]
   /// Case officers belong to a work unit; it limits what they see and handle.

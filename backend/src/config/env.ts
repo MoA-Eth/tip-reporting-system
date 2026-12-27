@@ -24,7 +24,10 @@ export const envSchema = z.object({
   JWT_EXPIRATION: z.string().default('8h'),
   /** Number of reverse proxies in front of the API (1 behind Nginx). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-  /** Swagger UI at /api/docs. Defaults to on everywhere except APP_ENV=prod. */
+  /**
+   * Swagger UI at /api/docs. Defaults to on everywhere except APP_ENV=prod. Outside APP_ENV=dev
+   * only signed-in administrators can open it.
+   */
   SWAGGER_ENABLED: booleanString,
   /** Per-IP rate limits. Only the database integration tests turn this off. */
   RATE_LIMIT_ENABLED: booleanString.default(true),

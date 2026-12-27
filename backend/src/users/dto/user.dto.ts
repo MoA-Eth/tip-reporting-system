@@ -9,18 +9,42 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
 import { StaffRole } from '../../../generated/prisma/index.js';
 import { PageQueryDto, trimOrUndefined } from '../../common/paging.js';
+import { normalizeEthiopianMobile } from '../../complaints/phone.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 /** Blank becomes null, so a title can be cleared. */
 const trimToNull = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || null : value;
 
-export class CreateUserDto {
+/** Blank clears the number; any common Ethiopian format becomes +2519... (or +2517...). */
+const toMobile = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed ? (normalizeEthiopianMobile(trimmed) ?? trimmed) : null;
+};
+
+class PhoneField {
+  @ApiPropertyOptional({
+    example: '0911234567',
+    description: 'Mobile number for password reset codes by SMS',
+    nullable: true,
+  })
+  @IsOptional()
+  @Transform(toMobile)
+  @ValidateIf((_, value) => value !== null)
+  @Matches(/^\+251[79]\d{8}$/, {
+    message: 'Enter an Ethiopian mobile number, like 0911 234 567 or 0711 234 567',
+  })
+  phone?: string | null;
+}
+
+export class CreateUserDto extends PhoneField {
   @ApiProperty({ example: 'abebe.kebede@moa.gov.et' })
   @Transform(trim)
   @IsEmail({}, { message: 'Enter an email address like name@moa.gov.et' })
@@ -54,7 +78,7 @@ export class CreateUserDto {
   workUnitId?: string | null;
 }
 
-export class UpdateUserDto {
+export class UpdateUserDto extends PhoneField {
   @ApiPropertyOptional()
   @IsOptional()
   @Transform(trim)

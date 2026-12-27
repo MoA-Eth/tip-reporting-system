@@ -10,6 +10,7 @@ import {
   useStaffComplaint,
   type HistoryEntry,
   type StaffComplaintDetail,
+  useNextUnseen,
 } from '@/api/staff';
 import { Icon } from '@/components/staff/Icon';
 import { QueryError } from '@/components/staff/QueryError';
@@ -17,7 +18,7 @@ import { toast } from '@/components/staff/Toasts';
 import { errorMessage } from '@/lib/errors';
 import { SmallButton, Tag } from '@/components/staff/controls';
 import { StatusTag } from '@/components/ui/StatusTag';
-import { SummaryList } from '@/components/ui/SummaryList';
+import { SummaryList, type SummaryRow } from '@/components/ui/SummaryList';
 import { actionLabel } from '@/features/audit/actions';
 import { PriorityTag } from '@/features/cases/Priority';
 import {
@@ -138,10 +139,32 @@ function Attachments({ complaint }: { complaint: StaffComplaintDetail }) {
   );
 }
 
+/** "Next new tip": straight to the next case this person has not opened, for reading in a row. */
+function NextNewTip({ currentId }: { currentId: string }) {
+  const { t } = useTranslation();
+  const next = useNextUnseen(currentId).data;
+  if (!next?.next) return null;
+  return (
+    <Link
+      to={`/complaints/${next.next.id}`}
+      // Secondary (outline): the case's own actions stay the main buttons on this page.
+      className="border-line bg-surface hover:border-brand !text-ink inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-sm font-semibold !no-underline"
+    >
+      {t('caseView.nextNew')}
+      <span className="bg-brand/10 text-brand rounded-full px-1.5 text-xs font-bold">
+        {t('caseView.nextNewLeft', { count: next.left })}
+      </span>
+      <Icon name="arrowRight" className="size-4" />
+    </Link>
+  );
+}
+
 export function ComplaintDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const complaint = useStaffComplaint(id);
+  // Unanswered questions are hidden until asked for: most tips answer only a few.
+  const [showAll, setShowAll] = useState(false);
 
   const back = (
     <Link to="/complaints" className="mb-4 inline-flex min-h-6 items-center gap-1 text-base">
@@ -174,6 +197,15 @@ export function ComplaintDetailPage() {
   // Null: the reporter did not answer (a tip needs only its description).
   const yesNo = (value: boolean | null) =>
     value === null ? notAnswered : value ? t('submit.yes') : t('submit.no');
+  const isAnswered = (row: SummaryRow) => row.value !== notGiven && row.value !== notAnswered;
+  const answers = (rows: SummaryRow[]) => {
+    const shown = showAll ? rows : rows.filter(isAnswered);
+    return shown.length > 0 ? (
+      <SummaryList inline rows={shown} />
+    ) : (
+      <p className="text-ink-muted mb-6 sm:mb-8">{t('caseView.noAnswers')}</p>
+    );
+  };
   const tipTypes = [
     ...c.tipTypes.map((type) => localized(type.name, lang)),
     ...(c.otherTipType ? [`${t('submit.otherTipType')}: ${c.otherTipType}`] : []),
@@ -184,10 +216,98 @@ export function ComplaintDetailPage() {
     ...(c.otherHarm ? [c.otherHarm] : []),
   ];
 
+  const wrongdoingRows: SummaryRow[] = [
+    {
+      key: 'workUnit',
+      label: t('caseView.workUnit'),
+      value: c.workUnit ? localized(c.workUnit.name, lang) : notAnswered,
+    },
+    {
+      key: 'occurredOn',
+      label: t('caseView.occurredOn'),
+      value: c.occurredOn ? formatCalendarDate(c.occurredOn, lang) : notGiven,
+    },
+    {
+      key: 'incidentStatus',
+      label: t('caseView.incidentStatus'),
+      value: c.incidentStatus ? t(`submit.incident.${c.incidentStatus}`) : notAnswered,
+    },
+    {
+      key: 'suspects',
+      label: t('caseView.suspects'),
+      value: c.suspectNames ?? notGiven,
+    },
+    {
+      key: 'suspectWorkUnit',
+      label: t('caseView.suspectWorkUnit'),
+      value: c.suspectWorkUnit ? localized(c.suspectWorkUnit.name, lang) : notGiven,
+    },
+    {
+      key: 'loss',
+      label: t('caseView.estimatedLoss'),
+      value: c.estimatedLossBirr
+        ? t('caseView.birr', {
+            amount: formatNumber(Number(c.estimatedLossBirr), lang),
+          })
+        : notGiven,
+    },
+    {
+      key: 'harm',
+      label: t('caseView.harm'),
+      value: harms.length > 0 ? harms.join('; ') : notGiven,
+    },
+  ];
+  const evidenceRows: SummaryRow[] = [
+    {
+      key: 'evidence',
+      label: t('caseView.evidence'),
+      value: c.evidence ? t(`submit.evidenceOption.${c.evidence}`) : notAnswered,
+    },
+    ...(c.evidenceNote
+      ? [
+          {
+            key: 'evidenceNote',
+            label: t('caseView.evidenceNote'),
+            value: c.evidenceNote,
+          },
+        ]
+      : []),
+    {
+      key: 'witnesses',
+      label: t('caseView.witnesses'),
+      value: yesNo(c.hasWitnesses),
+    },
+  ];
+  const otherRows: SummaryRow[] = [
+    {
+      key: 'reportedElsewhere',
+      label: t('caseView.reportedElsewhere'),
+      value: c.reportedElsewhere
+        ? (c.reportedElsewhereTo ?? t('submit.yes'))
+        : yesNo(c.reportedElsewhere),
+    },
+    {
+      key: 'conflict',
+      label: t('caseView.conflictOfInterest'),
+      value: yesNo(c.hasConflictOfInterest),
+    },
+    {
+      key: 'statusChanged',
+      label: t('caseView.statusChanged'),
+      value: formatDateTime(c.statusChangedAt, lang),
+    },
+  ];
+  const unanswered = [...wrongdoingRows, ...evidenceRows, ...otherRows].filter(
+    (row) => !isAnswered(row),
+  ).length;
+
   return (
     <>
       <title>{`${c.referenceNumber} | ${t('common.serviceName')}`}</title>
-      {back}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        {back}
+        <NextNewTip currentId={c.id} />
+      </div>
       {/* The steps sit in the free space beside the title, in view without scrolling. */}
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
@@ -288,102 +408,20 @@ export function ComplaintDetailPage() {
               <CaseReplies complaint={c} />
               <CaseFeedback complaint={c} />
               <h2 className="mb-2 text-lg font-bold">{t('caseView.wrongdoing')}</h2>
-              <SummaryList
-                inline
-                rows={[
-                  {
-                    key: 'workUnit',
-                    label: t('caseView.workUnit'),
-                    value: c.workUnit ? localized(c.workUnit.name, lang) : notAnswered,
-                  },
-                  {
-                    key: 'occurredOn',
-                    label: t('caseView.occurredOn'),
-                    value: c.occurredOn ? formatCalendarDate(c.occurredOn, lang) : notGiven,
-                  },
-                  {
-                    key: 'incidentStatus',
-                    label: t('caseView.incidentStatus'),
-                    value: c.incidentStatus
-                      ? t(`submit.incident.${c.incidentStatus}`)
-                      : notAnswered,
-                  },
-                  {
-                    key: 'suspects',
-                    label: t('caseView.suspects'),
-                    value: c.suspectNames ?? notGiven,
-                  },
-                  {
-                    key: 'suspectWorkUnit',
-                    label: t('caseView.suspectWorkUnit'),
-                    value: c.suspectWorkUnit ? localized(c.suspectWorkUnit.name, lang) : notGiven,
-                  },
-                  {
-                    key: 'loss',
-                    label: t('caseView.estimatedLoss'),
-                    value: c.estimatedLossBirr
-                      ? t('caseView.birr', {
-                          amount: formatNumber(Number(c.estimatedLossBirr), lang),
-                        })
-                      : notGiven,
-                  },
-                  {
-                    key: 'harm',
-                    label: t('caseView.harm'),
-                    value: harms.length > 0 ? harms.join('; ') : notGiven,
-                  },
-                ]}
-              />
+              {answers(wrongdoingRows)}
 
               <h2 className="mt-8 mb-2 text-lg font-bold">{t('caseView.evidenceTitle')}</h2>
-              <SummaryList
-                inline
-                rows={[
-                  {
-                    key: 'evidence',
-                    label: t('caseView.evidence'),
-                    value: c.evidence ? t(`submit.evidenceOption.${c.evidence}`) : notAnswered,
-                  },
-                  ...(c.evidenceNote
-                    ? [
-                        {
-                          key: 'evidenceNote',
-                          label: t('caseView.evidenceNote'),
-                          value: c.evidenceNote,
-                        },
-                      ]
-                    : []),
-                  {
-                    key: 'witnesses',
-                    label: t('caseView.witnesses'),
-                    value: yesNo(c.hasWitnesses),
-                  },
-                ]}
-              />
+              {answers(evidenceRows)}
 
               <h2 className="mt-8 mb-2 text-lg font-bold">{t('caseView.otherDetails')}</h2>
-              <SummaryList
-                inline
-                rows={[
-                  {
-                    key: 'reportedElsewhere',
-                    label: t('caseView.reportedElsewhere'),
-                    value: c.reportedElsewhere
-                      ? (c.reportedElsewhereTo ?? t('submit.yes'))
-                      : yesNo(c.reportedElsewhere),
-                  },
-                  {
-                    key: 'conflict',
-                    label: t('caseView.conflictOfInterest'),
-                    value: yesNo(c.hasConflictOfInterest),
-                  },
-                  {
-                    key: 'statusChanged',
-                    label: t('caseView.statusChanged'),
-                    value: formatDateTime(c.statusChangedAt, lang),
-                  },
-                ]}
-              />
+              {answers(otherRows)}
+              {(unanswered > 0 || showAll) && (
+                <SmallButton variant="quiet" onPress={() => setShowAll((value) => !value)}>
+                  {showAll
+                    ? t('caseView.hideUnanswered')
+                    : t('caseView.showUnanswered', { count: unanswered })}
+                </SmallButton>
+              )}
             </TabPanel>
             <TabPanel id="notes" shouldForceMount className="data-[inert]:hidden">
               <CaseNotes complaint={c} />

@@ -250,9 +250,10 @@ export function HomePage() {
 
         <section
           aria-labelledby="home-title"
-          className="relative col-start-2 row-start-1 py-8 text-white sm:py-10 lg:self-center lg:py-10 lg:pr-4"
+          className="relative col-start-2 row-start-1 py-6 text-white sm:py-10 lg:self-center lg:py-10 lg:pr-4"
         >
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-[0.875rem] font-medium text-white">
+          {/* Not on phones: the trust lines below say the same, and the form should come sooner. */}
+          <p className="hidden items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-[0.875rem] font-medium text-white sm:inline-flex">
             <LineIcon className="size-4" strokeWidth={2.2}>
               <path d="M12 3l7 3v5.5c0 4.4-3 7.9-7 9.5-4-1.6-7-5.1-7-9.5V6z" />
               <path d="M9 12l2 2 4-4" />
@@ -261,14 +262,14 @@ export function HomePage() {
           </p>
           <h1
             id="home-title"
-            className="mt-4 text-[1.5rem] leading-[1.2] font-bold tracking-tight text-balance text-white sm:text-[1.875rem] lg:text-[2.125rem]"
+            className="text-[1.5rem] leading-[1.2] font-bold tracking-tight text-balance text-white sm:mt-4 sm:text-[1.875rem] lg:text-[2.125rem]"
           >
             {t('home.titleStart')} <span className="text-logo-yellow">{t('home.titleEnd')}</span>
           </h1>
           <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-white/95 sm:text-[1.0625rem]">
             {t('home.lead')}
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap">
             <Link
               to="/complaints/new/tip"
               className={`${heroButton} bg-logo-yellow !text-brand-darker shadow-[0_6px_18px_rgba(0,0,0,0.18)] hover:brightness-95`}
@@ -282,7 +283,7 @@ export function HomePage() {
               </LineIcon>
             </Link>
           </div>
-          <ul className="mt-8 flex flex-wrap gap-x-7 gap-y-3">
+          <ul className="mt-6 flex flex-wrap gap-x-7 gap-y-3 sm:mt-8">
             {TRUST.map((item) => (
               <li key={item.key} className="flex items-center gap-2.5">
                 <span className="text-brand inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-white/90">
@@ -295,7 +296,13 @@ export function HomePage() {
                   {item.key === 'trustSms' && (
                     <>
                       {' '}
-                      <span className="text-logo-yellow font-bold">6031</span>
+                      {/* On a phone this opens a new text message to the short code. */}
+                      <a
+                        href="sms:6031"
+                        className="!text-logo-yellow -my-2 inline-block py-2 font-bold underline decoration-white/40 underline-offset-4"
+                      >
+                        6031
+                      </a>
                     </>
                   )}
                 </span>
@@ -304,7 +311,7 @@ export function HomePage() {
           </ul>
         </section>
 
-        <div className="relative col-start-2 row-start-2 pb-8 lg:col-start-4 lg:row-start-1 lg:py-6">
+        <div className="relative col-start-2 row-start-2 pb-6 sm:pb-8 lg:col-start-4 lg:row-start-1 lg:py-6">
           <QuickTip />
         </div>
 

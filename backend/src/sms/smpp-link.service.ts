@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import smpp, { type Pdu, type Session } from 'smpp';
+import { StaffTexts } from '../auth/staff-texts.js';
 import { ComplainantUpdates } from '../complaints/complainant-updates.js';
 import type { Env } from '../config/env.js';
 import {
@@ -69,6 +70,7 @@ export class SmppLink implements OnModuleInit, OnApplicationBootstrap, OnModuleD
     private readonly config: ConfigService<Env, true>,
     private readonly sms: SmsService,
     private readonly updates: ComplainantUpdates,
+    private readonly staffTexts: StaffTexts,
   ) {}
 
   get enabled(): boolean {
@@ -92,7 +94,22 @@ export class SmppLink implements OnModuleInit, OnApplicationBootstrap, OnModuleD
   }
 
   onModuleInit(): void {
-    if (this.enabled) this.updates.listen((complaintId) => this.sendUpdate(complaintId));
+    if (!this.enabled) return;
+    this.updates.listen((complaintId) => this.sendUpdate(complaintId));
+    this.staffTexts.use((number, text) => this.sendText(number, text));
+  }
+
+  /** A text to a staff member (a password reset code). Not kept in the SMS log: it holds a code. */
+  private async sendText(number: string, text: string): Promise<boolean> {
+    const sent = await this.send(text, {
+      number,
+      ton: INTERNATIONAL,
+      npi: INTERNATIONAL,
+      shortCode: this.config.get('SMS_SHORT_CODE', { infer: true }) ?? '',
+      shortCodeTon: this.config.get('SMS_SHORT_CODE_TON', { infer: true }),
+      shortCodeNpi: this.config.get('SMS_SHORT_CODE_NPI', { infer: true }),
+    });
+    return sent !== null;
   }
 
   onApplicationBootstrap(): void {

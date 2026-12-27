@@ -78,9 +78,14 @@ function summarize(text: string): string {
   return flat.length <= SUMMARY_LENGTH ? flat : `${flat.slice(0, SUMMARY_LENGTH - 1).trimEnd()}…`;
 }
 
-function listItem(complaint: ListRow, isCommitteeMember = false): StaffComplaintListItem {
+function listItem(
+  complaint: ListRow,
+  isCommitteeMember = false,
+  seen = true,
+): StaffComplaintListItem {
   return {
     id: complaint.id,
+    seen,
     referenceNumber: complaint.referenceNumber,
     summary: summarize(complaint.description),
     status: complaint.status,
@@ -276,6 +281,9 @@ export class StaffComplaintsService {
     if (query.due === 'today') Object.assign(filters, dueTodayWhere(new Date()));
     if (query.flag === 'awaiting_info') filters.infoRequest = { not: null };
     if (query.flag === 'appeal') Object.assign(filters, pendingAppealWhere);
+    // Cases this person has opened: every opening is in the audit log, so nothing new is stored.
+    const seen = new Set(await this.openedBy(actor.id));
+    if (query.flag === 'unseen') filters.id = { notIn: [...seen] };
 
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.complaint.count({ where }),
@@ -291,7 +299,7 @@ export class StaffComplaintsService {
       }),
     ]);
     return {
-      items: rows.map((row) => listItem(row, row.members.length > 0)),
+      items: rows.map((row) => listItem(row, row.members.length > 0, seen.has(row.id))),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -1166,6 +1174,16 @@ export class StaffComplaintsService {
   }
 
   /** Record the signed paper decision for an assigned case and close it atomically. */
+  /** Ids of the cases this staff member has opened at least once. */
+  private async openedBy(staffId: string): Promise<string[]> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { actorId: staffId, action: 'complaint.viewed', entityType: 'complaint' },
+      distinct: ['entityId'],
+      select: { entityId: true },
+    });
+    return rows.map((row) => row.entityId);
+  }
+
   async recordDecisionResponse(
     dto: DecisionResponseDto,
     actor: StaffPrincipal,

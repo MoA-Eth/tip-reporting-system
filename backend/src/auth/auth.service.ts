@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import type { StaffPermission, StaffUser } from '../../generated/prisma/index.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../common/request-meta.js';
@@ -15,6 +16,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { StaffPrincipal } from './auth.decorators.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
+import type { ResetWithCodeDto } from './dto/forgot-password.dto.js';
+import { StaffTexts } from './staff-texts.js';
 import { RolePermissionsService } from './role-permissions.service.js';
 import { DUMMY_PASSWORD_HASH, hashPassword, passwordProblems, verifyPassword } from './password.js';
 import { generateSessionToken, hashSessionToken } from './session-token.js';
@@ -25,6 +28,16 @@ import { generateSessionToken, hashSessionToken } from './session-token.js';
  */
 export const MAX_LOGIN_ATTEMPTS = 5;
 export const LOGIN_LOCK_MINUTES = 15;
+
+/** Password reset by SMS: a 6-digit code, valid 10 minutes, 5 tries, one new code a minute. */
+const RESET_CODE_DIGITS = 6;
+const RESET_CODE_TTL_MS = 10 * 60_000;
+const MAX_RESET_CODE_ATTEMPTS = 5;
+const RESEND_MS = 60_000;
+
+/** Bound to the account, so a stored hash only matches that account's code. */
+const hashResetCode = (userId: string, code: string) =>
+  createHash('sha256').update(`${userId}:${code}`).digest('hex');
 
 /** lastSeenAt is written at most this often, not on every request. */
 const TOUCH_INTERVAL_MS = 60_000;
@@ -78,6 +91,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly permissions: RolePermissionsService,
+    private readonly texts: StaffTexts,
     config: ConfigService<Env, true>,
   ) {
     this.idleMs = config.get('SESSION_IDLE_MINUTES') * 60_000;
@@ -89,22 +103,143 @@ export class AuthService {
   }
 
   /**
-   * "Forgot password": flags an active account so administrators can reset it. The caller always
-   * gets the same answer, so this does not reveal which email addresses have accounts. Unknown
-   * addresses are not recorded (they may be someone's personal address mistyped).
+   * "Forgot password". An account with a mobile number gets a one-time code by SMS (see
+   * resetWithCode); otherwise, or if the text cannot be sent, the account is flagged so
+   * administrators can reset it. The caller always gets the same answer, so this does not reveal
+   * which email addresses have accounts or phones. Unknown addresses are not recorded (they may be
+   * someone's personal address mistyped).
    */
   async requestPasswordReset(rawEmail: string, meta: RequestMeta): Promise<void> {
     const email = normalizeEmail(rawEmail);
     const user = await this.prisma.staffUser.findUnique({
       where: { email },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, phone: true, resetCodeSentAt: true },
     });
     if (!user?.isActive) return;
+
+    if (user.phone && this.texts.available) {
+      const now = new Date();
+      // One code a minute: asking again sooner keeps the code already sent.
+      if (user.resetCodeSentAt && now.getTime() - user.resetCodeSentAt.getTime() < RESEND_MS) {
+        return;
+      }
+      const code = randomInt(0, 10 ** RESET_CODE_DIGITS)
+        .toString()
+        .padStart(RESET_CODE_DIGITS, '0');
+      await this.prisma.staffUser.update({
+        where: { id: user.id },
+        data: {
+          resetCodeHash: hashResetCode(user.id, code),
+          resetCodeExpiresAt: new Date(now.getTime() + RESET_CODE_TTL_MS),
+          resetCodeAttempts: 0,
+          resetCodeSentAt: now,
+        },
+      });
+      const sent = await this.texts.send(
+        user.phone.replace(/^\+/, ''),
+        `Tip-offs: your password reset code is ${code}. It expires in ${RESET_CODE_TTL_MS / 60_000} minutes. Never share it with anyone.`,
+      );
+      await this.audit.record(this.prisma, {
+        actorType: 'PUBLIC',
+        action: 'auth.password_reset_code_sent',
+        entityType: 'staff_user',
+        entityId: user.id,
+        after: { sent },
+        meta,
+      });
+      if (sent) return;
+      // Not sent: nothing can be done with the code, so the administrators are asked instead.
+      await this.prisma.staffUser.update({
+        where: { id: user.id },
+        data: { resetCodeHash: null, resetCodeExpiresAt: null, resetCodeSentAt: null },
+      });
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await tx.staffUser.update({ where: { id: user.id }, data: { resetRequestedAt: new Date() } });
       await this.audit.record(tx, {
         actorType: 'PUBLIC',
         action: 'auth.password_reset_requested',
+        entityType: 'staff_user',
+        entityId: user.id,
+        meta,
+      });
+    });
+  }
+
+  /**
+   * Sets a new password with the code sent by SMS. Unknown accounts, wrong, expired and used-up
+   * codes all get the same answer. A right code also unlocks the account, clears a pending
+   * administrator reset request and signs out every session (the old password may be known).
+   */
+  async resetWithCode(dto: ResetWithCodeDto, meta: RequestMeta): Promise<void> {
+    const badCode = () =>
+      validationFailed({
+        code: ['This code is not right or has expired. Check the text, or ask for a new code.'],
+      });
+    const email = normalizeEmail(dto.email);
+    const user = await this.prisma.staffUser.findUnique({ where: { email } });
+    const now = new Date();
+    if (
+      !user?.isActive ||
+      !user.resetCodeHash ||
+      !user.resetCodeExpiresAt ||
+      user.resetCodeExpiresAt <= now ||
+      user.resetCodeAttempts >= MAX_RESET_CODE_ATTEMPTS
+    ) {
+      throw badCode();
+    }
+
+    const given = Buffer.from(hashResetCode(user.id, dto.code));
+    const expected = Buffer.from(user.resetCodeHash);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      const attempts = user.resetCodeAttempts + 1;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.staffUser.update({
+          where: { id: user.id },
+          // Used up: a new code has to be asked for.
+          data:
+            attempts >= MAX_RESET_CODE_ATTEMPTS
+              ? { resetCodeAttempts: attempts, resetCodeHash: null, resetCodeExpiresAt: null }
+              : { resetCodeAttempts: attempts },
+        });
+        await this.audit.record(tx, {
+          actorType: 'PUBLIC',
+          action: 'auth.password_reset_code_wrong',
+          entityType: 'staff_user',
+          entityId: user.id,
+          after: { attempts },
+          meta,
+        });
+      });
+      throw badCode();
+    }
+
+    // The code is right: a weak password is refused without using the code up.
+    const problems = passwordProblems(dto.newPassword, user.email, this.passwordMinLength);
+    if (problems.length > 0) throw validationFailed({ newPassword: problems });
+
+    const passwordHash = await hashPassword(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.staffUser.update({
+        where: { id: user.id },
+        data: {
+          passwordHash,
+          mustChangePassword: false,
+          passwordChangedAt: now,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          resetRequestedAt: null,
+          resetCodeHash: null,
+          resetCodeExpiresAt: null,
+          resetCodeAttempts: 0,
+        },
+      });
+      await tx.staffSession.deleteMany({ where: { userId: user.id } });
+      await this.audit.record(tx, {
+        actorType: 'STAFF',
+        actorId: user.id,
+        action: 'auth.password_reset_with_code',
         entityType: 'staff_user',
         entityId: user.id,
         meta,

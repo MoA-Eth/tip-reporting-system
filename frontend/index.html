@@ -3,8 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/moa-logo.png" />
+    <!-- Home screen icon and name on iPhones (staff add the workspace as an app). -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Tip-offs" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The app has no dark design: stop phone browsers from darkening it automatically. -->
+    <meta name="color-scheme" content="only light" />
     <title>Tip-offs | Ministry of Agriculture</title>
+    <!--
+      What a shared link shows on Telegram, Facebook or WhatsApp (they read this file, not the app).
+      og:image must be a full https:// address: link previews ignore relative ones.
+    -->
+    <meta
+      name="description"
+      content="ለግብርና ሚኒስቴር ጥቆማ ይስጡ፤ ማንነትዎን ሳይገልጹም መጠቆም ይችላሉ። Report misconduct to the Ministry of Agriculture, anonymously if you wish."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ministry of Agriculture" />
+    <meta property="og:title" content="ለግብርና ሚኒስቴር ጥቆማ ይስጡ | Tip-offs – Ministry of Agriculture" />
+    <meta
+      property="og:description"
+      content="ማንነትዎን ሳይገልጹ፣ በሚስጥር ጥቆማ ይስጡ፤ በአጭር መልዕክትም 6031. Confidential and anonymous tip-offs, also by SMS to 6031."
+    />
+    <!-- A small JPEG (about 22 KB): WhatsApp drops preview images over about 300 KB. -->
+    <meta property="og:image" content="https://ethicspoint.moa.gov.et/icons/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="Ministry of Agriculture logo" />
+    <meta property="og:url" content="https://ethicspoint.moa.gov.et/" />
+    <meta name="twitter:card" content="summary" />
     <!--
       React Aria injects an inline <style id="react-aria-pressable-style"> unless an element with
       that id exists. The Content Security Policy forbids inline styles, so the same rule lives in

@@ -88,13 +88,14 @@ export class ListComplaintsDto extends PageQueryDto {
   due?: 'overdue' | 'soon' | 'today';
 
   @ApiPropertyOptional({
-    enum: ['awaiting_info', 'appeal'],
-    description: 'Only cases waiting for the complainant, or with an appeal not yet answered',
+    enum: ['awaiting_info', 'appeal', 'unseen'],
+    description:
+      'Only cases waiting for the complainant, with an appeal not yet answered, or that the signed-in person has never opened',
   })
   @IsOptional()
   @Transform(trimOrUndefined)
-  @IsIn(['awaiting_info', 'appeal'])
-  flag?: 'awaiting_info' | 'appeal';
+  @IsIn(['awaiting_info', 'appeal', 'unseen'])
+  flag?: 'awaiting_info' | 'appeal' | 'unseen';
 
   @ApiPropertyOptional({ description: 'Received on or after this day (YYYY-MM-DD, Addis Ababa)' })
   @IsOptional()

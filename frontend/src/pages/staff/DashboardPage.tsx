@@ -13,11 +13,19 @@ import {
 import { ResultBar } from '@/components/staff/Pagination';
 import { PageToolbar, useFilterChips, type ToolbarFilter } from '@/features/lists/PageToolbar';
 import { useListParams } from '@/features/lists/useListParams';
-import { ChannelShare, MeterList, MonthlyTrend, StatTile } from '@/components/staff/charts';
+import { Button as AriaButton } from 'react-aria-components';
+import {
+  ChannelShare,
+  DailyColumns,
+  MeterList,
+  MonthlyTrend,
+  StatTile,
+} from '@/components/staff/charts';
 import { Icon } from '@/components/staff/Icon';
 import { PageHeader, Tag } from '@/components/staff/controls';
 import { QueryError } from '@/components/staff/QueryError';
 import {
+  addisToday,
   formatCalendarDate,
   formatDateTime,
   formatNumber,
@@ -26,6 +34,63 @@ import {
 } from '@/lib/format';
 
 const FILTERS = ['from', 'to', 'workUnitId', 'tipTypeId', 'channel'] as const;
+
+type Period = 'today' | 'week' | 'month' | 'all';
+const PERIODS: Period[] = ['today', 'week', 'month', 'all'];
+
+/** The dates each quick period sets (Addis Ababa days; the week is the last seven days). */
+function periodRange(period: Period, today: string): { from: string; to: string } {
+  if (period === 'all') return { from: '', to: '' };
+  if (period === 'today') return { from: today, to: today };
+  if (period === 'month') return { from: `${today.slice(0, 7)}-01`, to: today };
+  const start = new Date(`${today}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 6);
+  return { from: start.toISOString().slice(0, 10), to: today };
+}
+
+/** The quick period these dates match, if any. */
+function currentPeriod(from: string, to: string, today = addisToday()): Period | undefined {
+  return PERIODS.find((period) => {
+    const range = periodRange(period, today);
+    return range.from === from && range.to === to;
+  });
+}
+
+/** One tap for the usual periods; dates for anything else are under More filters. */
+function PeriodButtons({
+  from,
+  to,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  onChange: (range: { from: string; to: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const today = addisToday();
+  const current = currentPeriod(from, to, today);
+  return (
+    <fieldset className="border-line bg-surface mb-3 inline-flex max-w-full [scrollbar-width:none] gap-1 overflow-x-auto rounded-[var(--radius-control)] border p-1">
+      <legend className="sr-only">{t('dashboard.periods.label')}</legend>
+      {PERIODS.map((period) => (
+        <AriaButton
+          key={period}
+          aria-pressed={current === period}
+          onPress={() => onChange(periodRange(period, today))}
+          className={
+            'h-8 shrink-0 cursor-default rounded-[calc(var(--radius-control)-2px)] px-3 text-sm font-semibold whitespace-nowrap outline-none ' +
+            'data-[focus-visible]:outline-focus-ring data-[focus-visible]:outline-2 ' +
+            (current === period
+              ? 'bg-brand text-white'
+              : 'text-ink-muted data-[hovered]:bg-ghost-hover data-[hovered]:text-ink')
+          }
+        >
+          {t(`dashboard.periods.${period}`)}
+        </AriaButton>
+      ))}
+    </fieldset>
+  );
+}
 
 /** How many overdue cases the dashboard lists before "View all". */
 const ATTENTION_SHOWN = 5;
@@ -273,9 +338,13 @@ export function DashboardPage() {
       options: CHANNELS.map((c) => ({ value: c, label: t(`channels.${c}`) })),
     },
   ];
-  const chips = useFilterChips(toolbarFilters);
   const from = list.filter('from');
   const to = list.filter('to');
+  // A quick period is already shown by its highlighted button, so its dates need no chips.
+  const quickPeriod = currentPeriod(from ?? '', to ?? '');
+  const chips = useFilterChips(toolbarFilters).filter(
+    (chip) => !quickPeriod || (chip.key !== 'dashboard-from' && chip.key !== 'dashboard-to'),
+  );
   const period =
     from && to
       ? t('dashboard.periodBetween', {
@@ -288,23 +357,22 @@ export function DashboardPage() {
           ? t('dashboard.periodTo', { to: formatCalendarDate(to, i18n.language) })
           : t('dashboard.periodAll');
   const totals = dashboard.data?.totals;
+  // The tiles open the matching cases, for the same period and filters.
+  const casesFor = (extra: Record<string, string>) => {
+    if (!canOpenCases) return undefined;
+    const params = new URLSearchParams(extra);
+    for (const key of FILTERS) {
+      const value = list.filter(key);
+      if (value) params.set(key, value);
+    }
+    return `/complaints?${params.toString()}`;
+  };
   // Without the dashboard (case officers, by default), home is the complaints list.
   if (user && !can(user, 'VIEW_DASHBOARD')) return <Navigate to={homeFor(user)} replace />;
 
-  return (
+  const controls = (
     <>
-      {/* Heading as in the design: a section label, the title, and the period the figures cover. */}
-      <PageHeader
-        eyebrow={t('pageGroups.operations')}
-        title={t('dashboard.overviewTitle')}
-        description={
-          t('dashboard.overviewLead') +
-          (dashboard.data
-            ? ` ${t('dashboard.asOf', { time: formatTime(dashboard.data.generatedAt, i18n.language) })}`
-            : '')
-        }
-      />
-
+      <PeriodButtons from={from ?? ''} to={to ?? ''} onChange={(range) => list.update(range)} />
       <PageToolbar filters={toolbarFilters} />
       {chips.length > 0 && (
         <ResultBar
@@ -314,6 +382,25 @@ export function DashboardPage() {
           chips={chips}
         />
       )}
+    </>
+  );
+  const header = (
+    <PageHeader
+      eyebrow={t('pageGroups.operations')}
+      title={t('dashboard.overviewTitle')}
+      description={
+        t('dashboard.overviewLead') +
+        (dashboard.data
+          ? ` ${t('dashboard.asOf', { time: formatTime(dashboard.data.generatedAt, i18n.language) })}`
+          : '')
+      }
+    />
+  );
+
+  return (
+    <>
+      {header}
+      {controls}
 
       {dashboard.isPending && <p>{t('common.loading')}</p>}
       {dashboard.isError && (
@@ -328,6 +415,7 @@ export function DashboardPage() {
               label={t('dashboard.totalReceived')}
               value={totals.all}
               icon="inbox"
+              to={casesFor({})}
               note={
                 dashboard.data.byChannel
                   .map(
@@ -362,11 +450,14 @@ export function DashboardPage() {
               note={t('dashboard.overdueShare', { overdue: totals.overdue, count: totals.open })}
               tone="danger"
               icon="alert"
+              to={casesFor({ due: 'overdue' })}
               share={totals.open > 0 ? totals.overdue / totals.open : undefined}
             />
           </div>
 
           {canOpenCases && <NewTips />}
+
+          <DailyColumns title={t('dashboard.trendTitle')} data={dashboard.data.receivedPerDay} />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <MeterList

@@ -6,7 +6,7 @@ import { Link, NavLink, Outlet, useMatches } from 'react-router';
 import type { Me } from '@/api/auth';
 import { ME_KEY } from '@/api/keys';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
-import { showLanguage, storedLanguage } from '@/i18n';
+import { showLanguage, visitorLanguage } from '@/i18n';
 import { PublicFooter } from './PublicFooter';
 
 /** Pages that draw their own full-width bands mark their route with handle: { fullBleed: true }. */
@@ -96,9 +96,9 @@ function SignInLink() {
 
 export function PublicLayout() {
   const { t, i18n } = useTranslation();
-  // Coming back from the staff workspace (always English): restore the visitor's choice.
+  // Coming back from the staff workspace (always English): restore the visitor's language.
   useEffect(() => {
-    const chosen = storedLanguage();
+    const chosen = visitorLanguage();
     if (i18n.language !== chosen) void showLanguage(chosen);
   }, [i18n]);
   const fullBleed = useFullBleed();

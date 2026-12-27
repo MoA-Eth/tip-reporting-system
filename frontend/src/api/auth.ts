@@ -76,10 +76,21 @@ export function useLogin() {
   });
 }
 
-/** "Forgot password": the answer is the same whether or not the address has an account. */
+/**
+ * "Forgot password": texts a code to the account's mobile, or asks the administrators. The answer
+ * is the same whether or not the address has an account.
+ */
 export function useForgotPassword() {
   return useMutation({
     mutationFn: (body: { email: string }) => api.post<void>('/auth/forgot-password', body),
+  });
+}
+
+/** Sets a new password with the code sent by SMS. Signs out every session of that account. */
+export function useResetWithCode() {
+  return useMutation({
+    mutationFn: (body: { email: string; code: string; newPassword: string }) =>
+      api.post<void>('/auth/reset-password', body),
   });
 }
 

@@ -1,3 +1,4 @@
+import { useRowLink } from '@/features/lists/useRowLink';
 import { useTranslation } from 'react-i18next';
 import { Button as AriaButton } from 'react-aria-components';
 import { Link } from 'react-router';
@@ -9,6 +10,8 @@ import {
   useAdminWorkUnits,
   useStaffComplaints,
   type StaffComplaintListItem,
+  useCaseCount,
+  useUnseenCount,
 } from '@/api/staff';
 import {
   Tag,
@@ -25,11 +28,16 @@ import { PageToolbar, useFilterChips, type ToolbarFilter } from '@/features/list
 import { Pagination, ResultBar, useShowing } from '@/components/staff/Pagination';
 import { QueryError } from '@/components/staff/QueryError';
 import { StatusTag } from '@/components/ui/StatusTag';
-import { Hint } from '@/components/ui/Hint';
 import { useListParams } from '@/features/lists/useListParams';
-import { can, hasCommitteeMenu, ownCasesOnly } from '@/features/staff/permissions';
-import { formatMediumDate, formatTime, localized } from '@/lib/format';
-import { FINISHED, PriorityTag } from '@/features/cases/Priority';
+import {
+  can,
+  hasCommitteeMenu,
+  isPhone,
+  ownCasesOnly,
+  SENIOR_MANAGERS,
+} from '@/features/staff/permissions';
+import { addisToday, formatMediumDate, formatNumber, formatTime, localized } from '@/lib/format';
+import { PriorityTag } from '@/features/cases/Priority';
 
 /** Table cells, centred on the row as in the design. */
 const cell = tdClass.replace('align-top', 'align-middle').replace('px-3', 'px-2.5');
@@ -87,41 +95,12 @@ function Flags({
   );
 }
 
-/** "22 Sep, 16:30", or where the clock stands: stopped, overdue, or finished. */
-function SlaTarget({ complaint }: { complaint: StaffComplaintListItem }) {
-  const { t, i18n } = useTranslation();
-  if (!complaint.dueAt || FINISHED.includes(complaint.status)) {
-    return <span className="text-ink-muted">—</span>;
-  }
-  if (complaint.overdue) {
-    return (
-      <Hint text={t('hints.overdue', { date: formatMediumDate(complaint.dueAt, i18n.language) })}>
-        <span className="text-error font-semibold">{t('priority.overdue')}</span>
-      </Hint>
-    );
-  }
-  if (complaint.slaPaused) {
-    return (
-      <Hint text={t('hints.paused')}>
-        <span className="text-ink-muted">{t('priority.paused')}</span>
-      </Hint>
-    );
-  }
-  return (
-    <Hint text={t('hints.dueOn')}>
-      <span className="block whitespace-nowrap">
-        {formatMediumDate(complaint.dueAt, i18n.language)}
-        <span className="text-ink-muted block">{formatTime(complaint.dueAt, i18n.language)}</span>
-      </span>
-    </Hint>
-  );
-}
-
 /** Quick views above the list: each sets the "assigned to", "target date", "status" and "waiting" filters. */
 const VIEW_KEYS = ['assignee', 'due', 'status', 'flag'] as const;
-type View = 'all' | 'mine' | 'today' | 'overdue' | 'waiting';
+type View = 'all' | 'unseen' | 'mine' | 'today' | 'overdue' | 'waiting';
 const VIEWS: Record<View, Partial<Record<(typeof VIEW_KEYS)[number], string>>> = {
   all: {},
+  unseen: { flag: 'unseen' },
   mine: { assignee: 'me' },
   today: { due: 'today' },
   overdue: { due: 'overdue' },
@@ -132,10 +111,13 @@ function QuickViews({
   current,
   views,
   onChange,
+  counts = {},
 }: {
   current: View | undefined;
   views: View[];
   onChange: (view: View) => void;
+  /** A number beside the view's name, e.g. how many are new for you. */
+  counts?: Partial<Record<View, number>>;
 }) {
   const { t } = useTranslation();
   return (
@@ -155,9 +137,66 @@ function QuickViews({
           }
         >
           {t(`complaints.views.${view}`)}
+          {(counts[view] ?? 0) > 0 && (
+            <span className="bg-brand ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white">
+              {counts[view]}
+            </span>
+          )}
         </AriaButton>
       ))}
     </fieldset>
+  );
+}
+
+/** Filters the phone counters set; everything else a quick view sets is cleared with them. */
+const SUMMARY_KEYS = { assignee: '', due: '', status: '', flag: '', from: '', to: '' };
+
+/**
+ * A senior manager lands on this list on a phone (not the dashboard), so the few figures they
+ * open the app for come first: what is new, overdue and received today.
+ */
+function PhoneSummary({ onPick }: { onPick: (filters: Partial<typeof SUMMARY_KEYS>) => void }) {
+  const { t, i18n } = useTranslation();
+  const today = addisToday();
+  const unseen = useUnseenCount().data;
+  const overdue = useCaseCount({ due: 'overdue' }).data;
+  const received = useCaseCount({ from: today, to: today }).data;
+  const counters = [
+    { key: 'unseen', label: t('complaints.views.unseen'), count: unseen, pick: { flag: 'unseen' } },
+    {
+      key: 'overdue',
+      label: t('priority.overdue'),
+      count: overdue,
+      pick: { due: 'overdue' },
+      danger: true,
+    },
+    {
+      key: 'today',
+      label: t('complaints.receivedToday'),
+      count: received,
+      pick: { from: today, to: today },
+    },
+  ];
+  return (
+    <div className="mb-4 md:hidden">
+      <div className="grid grid-cols-3 gap-2">
+        {counters.map((counter) => (
+          <button
+            key={counter.key}
+            type="button"
+            onClick={() => onPick(counter.pick)}
+            className="border-line-soft bg-surface rounded-[var(--radius-card)] border px-3 py-2.5 text-start"
+          >
+            <span
+              className={`block text-2xl leading-tight font-bold tabular-nums ${counter.danger && (counter.count ?? 0) > 0 ? 'text-error' : ''}`}
+            >
+              {counter.count === undefined ? '–' : formatNumber(counter.count, i18n.language)}
+            </span>
+            <span className="text-ink-muted block text-xs font-semibold">{counter.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -280,9 +319,15 @@ export function ComplaintsPage() {
   const data = complaints.data;
   // An auditor's own committee cases, from the menu.
   const committeeView = user !== undefined && hasCommitteeMenu(user) && filter('assignee') === 'me';
-  const views: View[] = isCaseOfficer
-    ? ['all', 'today', 'overdue', 'waiting']
-    : ['all', 'mine', 'today', 'overdue', 'waiting'];
+  // Senior managers read and decide; the deadline and "mine" views are for those handling cases.
+  const isSenior = user !== undefined && SENIOR_MANAGERS.includes(user.role);
+  const views: View[] = isSenior
+    ? ['all', 'unseen']
+    : isCaseOfficer
+      ? ['all', 'unseen', 'today', 'overdue', 'waiting']
+      : ['all', 'unseen', 'mine', 'today', 'overdue', 'waiting'];
+  const unseenCount = useUnseenCount().data ?? 0;
+  const rowLink = useRowLink();
   const currentView = views.find((view) =>
     VIEW_KEYS.every((key) => filter(key) === (VIEWS[view][key] ?? '')),
   );
@@ -291,12 +336,16 @@ export function ComplaintsPage() {
     ? t('staffNav.myCases')
     : committeeView
       ? t('staffNav.myCommitteeCases')
-      : t('complaints.queueTitle');
+      : isSenior
+        ? t('staffNav.complaints')
+        : t('complaints.queueTitle');
   const lead = isCaseOfficer
     ? t('complaints.leadCaseOfficer')
     : committeeView
       ? t('complaints.leadCommittee')
-      : t('complaints.queueLead');
+      : isSenior
+        ? t('complaints.leadSenior')
+        : t('complaints.queueLead');
   const summary = showing
     ? showing.count === 0
       ? t('complaints.noneFound')
@@ -316,7 +365,8 @@ export function ComplaintsPage() {
           can(user, 'VIEW_REPORTS') && (
             <Link
               to="/reports"
-              className="border-brand bg-brand hover:border-brand-dark hover:bg-brand-dark inline-flex min-h-10 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-sm font-semibold !text-white !no-underline"
+              // Not on phones: a download is desk work, and Reports stays in the menu.
+              className="border-brand bg-brand hover:border-brand-dark hover:bg-brand-dark hidden min-h-10 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-sm font-semibold !text-white !no-underline sm:inline-flex"
             >
               <Icon name="download" className="size-4" />
               {t('complaints.export')}
@@ -325,10 +375,15 @@ export function ComplaintsPage() {
         }
       />
 
+      {isSenior && isPhone() && (
+        <PhoneSummary onPick={(filters) => update({ ...SUMMARY_KEYS, ...filters })} />
+      )}
+
       <Panel label={title}>
         <QuickViews
           current={currentView}
           views={views}
+          counts={{ unseen: unseenCount }}
           onChange={(view) =>
             update({ assignee: '', due: '', status: '', flag: '', ...VIEWS[view] })
           }
@@ -381,7 +436,12 @@ export function ComplaintsPage() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="text-brand font-bold">{complaint.referenceNumber}</span>
+                          <span className="text-brand inline-flex items-center gap-1.5 font-bold">
+                            {!complaint.seen && (
+                              <span aria-hidden className="bg-brand size-2 rounded-full" />
+                            )}
+                            {complaint.referenceNumber}
+                          </span>
                           <span className="text-ink-muted shrink-0 text-xs">
                             {formatMediumDate(complaint.receivedAt, i18n.language)},{' '}
                             {formatTime(complaint.receivedAt, i18n.language)}
@@ -396,10 +456,22 @@ export function ComplaintsPage() {
                           </span>
                         )}
                         <span className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+                          {!complaint.seen && <Tag tone="info">{t('complaints.newForYou')}</Tag>}
                           <StatusTag status={complaint.status} />
-                          <PriorityTag priority={complaint.priority} plain />
+                          {/* Senior managers: only the tags that call for attention. */}
+                          {(!isSenior ||
+                            complaint.priority === 'HIGH' ||
+                            complaint.priority === 'CRITICAL') && (
+                            <PriorityTag priority={complaint.priority} plain />
+                          )}
                           {complaint.overdue && <Tag tone="danger">{t('priority.overdue')}</Tag>}
-                          <Flags complaint={complaint} plain />
+                          {isSenior ? (
+                            complaint.escalatedAt && (
+                              <Tag tone="danger">{t('complaints.escalated')}</Tag>
+                            )
+                          ) : (
+                            <Flags complaint={complaint} plain />
+                          )}
                         </span>
                         {meta.length > 0 && (
                           <span className="text-ink-muted mt-1.5 block truncate text-sm">
@@ -420,27 +492,26 @@ export function ComplaintsPage() {
                 <thead>
                   <tr>
                     <th className={head}>{t('complaints.reference')}</th>
+                    <th className={head}>{t('complaints.received')}</th>
+                    <th className={head}>{t('complaints.tipType')}</th>
                     <th className={head}>{t('complaints.subject')}</th>
                     <th className={head}>{t('complaints.workUnit')}</th>
                     <th className={head}>{t('priority.label')}</th>
                     <th className={head}>{t('complaints.status')}</th>
-                    <th className={head}>
-                      {t('complaints.slaTarget')}{' '}
-                      <Hint
-                        text={t('hints.slaTarget')}
-                        label={t('hints.about', { name: t('complaints.slaTarget') })}
-                      >
-                        <Icon name="info" className="size-3.5 align-[-2px]" />
-                      </Hint>
-                    </th>
-                    <th className={head}>{t('complaints.open')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map((complaint) => {
-                    const restricted = complaint.tipTypes.some((type) => type.isSensitive);
+                    const types = [
+                      ...complaint.tipTypes.map((type) => localized(type.name, i18n.language)),
+                      ...(complaint.otherTipType ? [complaint.otherTipType] : []),
+                    ];
                     return (
-                      <tr key={complaint.id} className={rowClass}>
+                      <tr
+                        key={complaint.id}
+                        {...rowLink(`/complaints/${complaint.id}`)}
+                        className={`${rowClass} cursor-pointer`}
+                      >
                         <td className={`${cell} whitespace-nowrap`}>
                           <Link
                             to={`/complaints/${complaint.id}`}
@@ -451,6 +522,26 @@ export function ComplaintsPage() {
                           <span className="text-ink-muted block text-sm">
                             {t(`channels.${complaint.channel}`)}
                           </span>
+                          {!complaint.seen && (
+                            <Tag tone="info" hint={t('hints.newForYou')}>
+                              {t('complaints.newForYou')}
+                            </Tag>
+                          )}
+                        </td>
+                        <td className={`${cell} text-sm whitespace-nowrap`}>
+                          {formatMediumDate(complaint.receivedAt, i18n.language)}
+                          <span className="text-ink-muted block">
+                            {formatTime(complaint.receivedAt, i18n.language)}
+                          </span>
+                        </td>
+                        <td className={`${cell} text-sm`}>
+                          {types.length > 0 ? (
+                            <span className="block max-w-[12rem] min-w-28 break-words">
+                              {types.join(', ')}
+                            </span>
+                          ) : (
+                            <span className="text-ink-muted">—</span>
+                          )}
                         </td>
                         <td className={cell}>
                           {/* One line keeps rows short; the full text is on the case page. */}
@@ -460,6 +551,7 @@ export function ComplaintsPage() {
                           >
                             {complaint.summary}
                           </span>
+                          <Flags complaint={complaint} />
                         </td>
                         <td className={cell}>
                           {complaint.workUnit ? (
@@ -477,29 +569,18 @@ export function ComplaintsPage() {
                         </td>
                         <td className={cell}>
                           <StatusTag status={complaint.status} wrap hint />
-                        </td>
-                        <td className={`${cell} text-sm`}>
-                          <SlaTarget complaint={complaint} />
-                        </td>
-                        <td className={cell}>
-                          <Hint
-                            focusable="native"
-                            text={t(
-                              restricted ? 'complaints.openRestricted' : 'complaints.openCase',
-                              { reference: complaint.referenceNumber },
-                            )}
-                          >
-                            <Link
-                              to={`/complaints/${complaint.id}`}
-                              aria-label={t(
-                                restricted ? 'complaints.openRestricted' : 'complaints.openCase',
-                                { reference: complaint.referenceNumber },
-                              )}
-                              className="!text-ink hover:bg-ghost-hover inline-flex size-8 items-center justify-center rounded-[var(--radius-control)]"
-                            >
-                              <Icon name={restricted ? 'lock' : 'arrowRight'} className="size-4" />
-                            </Link>
-                          </Hint>
+                          {complaint.overdue && (
+                            <span className="mt-1 block">
+                              <Tag
+                                tone="danger"
+                                hint={t('hints.overdue', {
+                                  date: formatMediumDate(complaint.dueAt ?? '', i18n.language),
+                                })}
+                              >
+                                {t('priority.overdue')}
+                              </Tag>
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
