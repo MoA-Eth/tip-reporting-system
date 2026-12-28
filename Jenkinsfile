@@ -24,8 +24,8 @@ pipeline {
 
     environment {
         DEPLOY_HOST = '10.10.20.152'
-        DEPLOY_USER = 'moagym'
-        APP_DIR     = '/home/moagym/cms'
+        DEPLOY_USER = 'ethicspoint'
+        APP_DIR     = '/home/ethicspoint/cms'
         APP_IMAGES  = 'cms-backend:latest cms-nginx:latest'
         SSH_OPTS    = '-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30'
         // docker-compose.yml requires these even to build; the real values are in the server's .env
