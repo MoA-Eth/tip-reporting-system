@@ -59,8 +59,11 @@ export function Select({ id, label, placeholder, options, value, onChange, error
             {error}
           </span>
         </FieldError>
-        <Popover className="border-line bg-surface w-(--trigger-width) rounded-[var(--radius-control)] border py-1 shadow-[0_8px_24px_rgba(25,33,43,0.16)]">
-          <ListBox className={`max-h-80 overflow-auto outline-none ${compact ? 'text-sm' : ''}`}>
+        {/* The popover scrolls, not the list: React Aria caps the popover's height to the room on
+            screen, and a list with its own taller cap spilled out over the field, where the click
+            that opened it picked the option lying under it and closed it again. */}
+        <Popover className="border-line bg-surface max-h-80 w-(--trigger-width) overflow-auto rounded-[var(--radius-control)] border py-1 shadow-[0_8px_24px_rgba(25,33,43,0.16)]">
+          <ListBox className={`outline-none ${compact ? 'text-sm' : ''}`}>
             {options.map((option) => (
               <ListBoxItem
                 key={option.value}
