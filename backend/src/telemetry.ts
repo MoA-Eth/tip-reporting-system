@@ -29,7 +29,12 @@ import {
 } from '@opentelemetry/sdk-logs';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { BatchSpanProcessor, type ReadableSpan, type SpanExporter } from '@opentelemetry/sdk-trace';
+import {
+  BatchSpanProcessor,
+  type ReadableSpan,
+  type SpanExporter,
+  type TimedEvent,
+} from '@opentelemetry/sdk-trace';
 
 /** Span attributes that can carry a reporter's identity or a secret: never exported. */
 const DROPPED = new Set([
@@ -63,20 +68,85 @@ function cleanAttributes(attributes: Attributes): Attributes {
   return clean;
 }
 
-/** Passes every span on with the attributes above removed. */
+/**
+ * Error text without the data in it. Database and Prisma errors quote what was sent: Postgres puts
+ * the values in the message ("invalid input syntax for type uuid: "…"") and Prisma's validation
+ * errors print the whole call on the lines after the first, tip text included. Keep the first line
+ * only, mask anything quoted, email addresses and phone-like numbers, and keep it short.
+ */
+export function safeMessage(message: unknown): string | undefined {
+  if (typeof message !== 'string') return undefined;
+  const firstLine =
+    message
+      .split('\n')
+      .map((line) => line.trim())
+      .find(Boolean) ?? '';
+  return maskContacts(firstLine.replace(/"[^"]*"|'[^']*'/g, '"…"')).slice(0, 200);
+}
+
+/** Email addresses and phone-like numbers (7 or more digits, with spaces or dashes) masked. */
+function maskContacts(text: string): string {
+  return text
+    .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+/g, '[email]')
+    .replace(/\+?\d[\d\s-]{5,}\d/g, '[number]');
+}
+
+/** Every text in a log field, at any depth, with contacts masked. */
+function maskValue(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return maskContacts(value);
+  if (depth > 4 || !value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => maskValue(item, depth + 1));
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, maskValue(item, depth + 1)]),
+  );
+}
+
+/**
+ * A logged error, reduced to what it was. Pino copies every field of an error into the log, and
+ * some carry data: Postgres' `detail` ("Key (email)=(…) already exists"), Prisma's `meta`, the stack
+ * (with the full message again).
+ */
+function cleanError(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const error = value as Record<string, unknown>;
+  const clean: Record<string, string> = {};
+  const type = error.type ?? error.name;
+  if (typeof type === 'string') clean.type = type;
+  if (typeof error.code === 'string' || typeof error.code === 'number')
+    clean.code = String(error.code);
+  const message = safeMessage(error.message);
+  if (message) clean.message = message;
+  return clean;
+}
+
+/** An exception recorded on a span: its type, and its message without the data; no stack. */
+function cleanEvent(event: TimedEvent): TimedEvent {
+  if (event.name !== 'exception' || !event.attributes) {
+    return {
+      ...event,
+      attributes: event.attributes ? cleanAttributes(event.attributes) : undefined,
+    };
+  }
+  const attributes = cleanAttributes(event.attributes);
+  delete attributes['exception.stacktrace'];
+  const message = safeMessage(attributes['exception.message']);
+  if (message) attributes['exception.message'] = message;
+  else delete attributes['exception.message'];
+  return { ...event, attributes };
+}
+
+/** Passes every span on with the attributes above removed and error text cleaned. */
 class PrivacySpanExporter implements SpanExporter {
   constructor(private readonly inner: SpanExporter) {}
 
   export(spans: ReadableSpan[], done: (result: ExportResult) => void): void {
     const cleaned = spans.map(
       (span) =>
-        // Keep the span's own methods (spanContext()) and fields; override only the attributes.
+        // Keep the span's own methods (spanContext()) and fields; override only what can carry data.
         Object.assign(Object.create(span) as ReadableSpan, {
           attributes: cleanAttributes(span.attributes),
-          events: span.events.map((event) => ({
-            ...event,
-            attributes: event.attributes ? cleanAttributes(event.attributes) : undefined,
-          })),
+          events: span.events.map(cleanEvent),
+          status: { code: span.status.code, message: safeMessage(span.status.message) },
         }) as ReadableSpan,
     );
     this.inner.export(cleaned, done);
@@ -94,11 +164,20 @@ class PrivacySpanExporter implements SpanExporter {
 /**
  * pino-http's request log carries headers, the client address and the full URL (with the SMS
  * gateway's token and the sender's number in it): keep only what the request was and how it went.
+ * Logged errors keep their type, code and a cleaned message; the log line itself is cleaned the
+ * same way, as Nest logs an unhandled error's message (a Prisma one can hold a whole tip) as the line.
  */
 class PrivacyLogProcessor implements LogRecordProcessor {
   constructor(private readonly inner: LogRecordProcessor) {}
 
   onEmit(record: ReadWriteLogRecord, context?: Context): void {
+    if (typeof record.body === 'string') record.setBody(safeMessage(record.body) ?? '');
+    for (const key of ['err', 'error']) {
+      if (record.attributes[key] !== undefined) {
+        record.setAttribute(key, cleanError(record.attributes[key]) ?? '[error]');
+      }
+    }
+    if (record.attributes.stack !== undefined) record.setAttribute('stack', '[removed]');
     const req = record.attributes.req as Record<string, unknown> | undefined;
     if (req && typeof req === 'object') {
       const url = typeof req.url === 'string' ? req.url.split('?')[0] : undefined;
@@ -107,6 +186,22 @@ class PrivacyLogProcessor implements LogRecordProcessor {
     const res = record.attributes.res as Record<string, unknown> | undefined;
     if (res && typeof res === 'object') {
       record.setAttribute('res', { statusCode: res.statusCode as number });
+    }
+    // The pino integration turns a logged error into exception.* fields: same rules as on spans.
+    if (record.attributes['exception.stacktrace'] !== undefined) {
+      record.setAttribute('exception.stacktrace', '[removed]');
+    }
+    if (record.attributes['exception.message'] !== undefined) {
+      record.setAttribute(
+        'exception.message',
+        safeMessage(record.attributes['exception.message']) ?? '',
+      );
+    }
+    // Any other field a log line adds (`to`, `reason`, …): emails and phone numbers masked.
+    for (const [key, value] of Object.entries(record.attributes)) {
+      if (key === 'req' || key === 'res') continue;
+      const masked = maskValue(value);
+      if (masked !== value) record.setAttribute(key, masked as AttributeValue);
     }
     this.inner.onEmit(record, context);
   }
@@ -120,25 +215,46 @@ class PrivacyLogProcessor implements LogRecordProcessor {
   }
 }
 
+let sdk: NodeSDK | undefined;
+
+/**
+ * Sends what is still waiting and stops. Called from the app's own shutdown (Nest runs it on
+ * SIGTERM, before the process exits), so the last spans, metrics and logs of a deploy are not lost.
+ * Waits at most 5 seconds, so an unreachable collector cannot hold up a restart.
+ */
+export async function shutdownTelemetry(): Promise<void> {
+  if (!sdk) return;
+  const running = sdk;
+  sdk = undefined;
+  await Promise.race([
+    running.shutdown().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 5_000).unref()),
+  ]);
+}
+
 if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim()) {
   // The app is ES modules: this hook lets the instrumentations patch modules loaded with `import`
   // (NestJS, Express, pino), not only those loaded with require().
   register('@opentelemetry/instrumentation/hook.mjs', import.meta.url);
 
-  const sdk = new NodeSDK({
+  sdk = new NodeSDK({
     serviceName: process.env.OTEL_SERVICE_NAME?.trim() || 'ethicspoint-backend',
     resource: resourceFromAttributes({
       'deployment.environment.name': process.env.APP_ENV ?? 'dev',
     }),
     // The exporters read OTEL_EXPORTER_OTLP_ENDPOINT (and _HEADERS) themselves.
-    spanProcessors: [new BatchSpanProcessor({ exporter: new PrivacySpanExporter(new OTLPTraceExporter()) })],
+    spanProcessors: [
+      new BatchSpanProcessor({ exporter: new PrivacySpanExporter(new OTLPTraceExporter()) }),
+    ],
     metricReaders: [
       new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter(),
         exportIntervalMillis: 60_000,
       }),
     ],
-    logRecordProcessors: [new PrivacyLogProcessor(new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() }))],
+    logRecordProcessors: [
+      new PrivacyLogProcessor(new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })),
+    ],
     instrumentations: [
       new HttpInstrumentation({
         // Health checks every few seconds would drown the real traffic.

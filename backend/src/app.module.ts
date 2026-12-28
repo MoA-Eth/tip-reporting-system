@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Module } from '@nestjs/common';
+import { Module, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -19,6 +19,8 @@ import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { WorkUnitsModule } from './work-units/work-units.module.js';
 import { UsersModule } from './users/users.module.js';
+// The same module instance node --import loaded first, so this reaches the running SDK.
+import { shutdownTelemetry } from './telemetry.js';
 
 @Module({
   imports: [
@@ -90,4 +92,9 @@ import { UsersModule } from './users/users.module.js';
     { provide: APP_GUARD, useClass: SessionGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements OnApplicationShutdown {
+  /** Last in Nest's shutdown: flush telemetry still waiting to be sent (a no-op when it is off). */
+  async onApplicationShutdown(): Promise<void> {
+    await shutdownTelemetry();
+  }
+}
