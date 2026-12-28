@@ -1,13 +1,19 @@
-# Stage 1: build
-FROM node:26-alpine AS builder
+# Stage 1: every package, installed once. It depends on the package files alone, so a schema or
+# code change reuses it. The npm cache lives outside the image and is reused by the next build.
+FROM node:26-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache openssl
-
-# Packages first, from the package files alone, so a schema or code change reuses this step.
-# The npm cache lives outside the image and is reused by the next build.
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
+# Stage 2: the same packages without the development ones, for the runtime image. Also depends on
+# the package files alone, so the large node_modules layer only changes when packages change and a
+# code-only deploy sends just the small dist layer.
+FROM deps AS prod-deps
+RUN npm prune --omit=dev --ignore-scripts
+
+# Stage 3: build
+FROM deps AS builder
 COPY prisma.config.ts ./
 COPY prisma ./prisma/
 RUN npx prisma generate
@@ -17,7 +23,7 @@ COPY src ./src/
 # Compile only: the type check runs in lint and CI, and it is the slowest part of the build.
 RUN npx tsc -p tsconfig.build.json --noCheck --incremental false
 
-# Stage 2: runtime
+# Stage 4: runtime
 FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -26,7 +32,7 @@ RUN apk add --no-cache openssl
 
 # prisma and dotenv are production dependencies: the entrypoint runs "prisma migrate deploy"
 COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts
+COPY --from=prod-deps /app/node_modules ./node_modules
 
 COPY prisma.config.ts ./
 COPY prisma ./prisma/
