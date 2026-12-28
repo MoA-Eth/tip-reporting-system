@@ -197,6 +197,7 @@
     "occurredOnFuture": "The date it happened cannot be in the future",
     "incidentStatus": "Say whether it has stopped or is still going on",
     "descriptionRequired": "Describe what happened",
+    "descriptionTooShort": "Describe what happened in at least {{min}} characters ({{left}} more to go)",
     "suspectNames": "The names must be 500 characters or fewer",
     "estimatedLoss": "Enter the amount in birr, like 50000",
     "otherHarm": "The other harm must be 300 characters or fewer",

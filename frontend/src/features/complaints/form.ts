@@ -218,6 +218,20 @@ export function fileProblem(
 
 const tooLong = (value: string, limit: number) => value.trim().length > limit;
 
+/** Shortest description the web forms accept (the server checks the same). */
+export const MIN_DESCRIPTION = 20;
+
+/** Why a description (already trimmed) cannot be sent, or undefined when it is fine. */
+export function descriptionProblem(description: string, t: TFunction): string | undefined {
+  if (!description) return t('errors.descriptionRequired');
+  if (description.length < MIN_DESCRIPTION)
+    return t('errors.descriptionTooShort', {
+      min: MIN_DESCRIPTION,
+      left: MIN_DESCRIPTION - description.length,
+    });
+  return undefined;
+}
+
 /** Who the person is: needed for a complaint, and for a tip given in confidence. */
 const givesIdentity = (form: ComplaintForm) =>
   form.kind === 'COMPLAINT' || (form.wantsMore === 'yes' && form.anonymous === 'no');
@@ -241,7 +255,8 @@ export function validate(
   const more = form.wantsMore === 'yes';
 
   const description = form.description.trim();
-  if (!description) errors.description = t('errors.descriptionRequired');
+  const descriptionError = descriptionProblem(description, t);
+  if (descriptionError) errors.description = descriptionError;
 
   if (complaint || more) {
     if (complaint && form.tipTypeIds.length === 0 && !form.otherSelected)

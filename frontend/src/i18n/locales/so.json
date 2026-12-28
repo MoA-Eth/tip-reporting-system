@@ -198,6 +198,7 @@
     "occurredOnFuture": "Taariikhda ay dhacday ma noqon karto mustaqbal",
     "incidentStatus": "Sheeg haddii ay joogsatay ama weli socoto",
     "descriptionRequired": "Sharax waxa dhacay",
+    "descriptionTooShort": "Sharax waxa dhacay ugu yaraan {{min}} xaraf ({{left}} ayaa harsan)",
     "suspectNames": "Magacyadu waa inay ahaadaan 500 xaraf ama ka yar",
     "estimatedLoss": "Geli lacagta birr ahaan, sida 50000",
     "otherHarm": "Waxyeellada kale waa inay ahaataa 300 xaraf ama ka yar",

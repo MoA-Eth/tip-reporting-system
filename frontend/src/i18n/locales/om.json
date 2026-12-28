@@ -198,6 +198,7 @@
     "occurredOnFuture": "Guyyaan itti raawwate gara fuulduraa ta'uu hin danda'u",
     "incidentStatus": "Dhaabateeraa moo ammas itti fufaa jira himi",
     "descriptionRequired": "Maaltu akka raawwate ibsi",
+    "descriptionTooShort": "Maaltu akka raawwate yoo xiqqaate qubee {{min}}n ibsi (ammas {{left}} hafa)",
     "suspectNames": "Maqaawwan qubee 500 ykn isaa gadi ta'uu qabu",
     "estimatedLoss": "Hanga birrii galchi, kan akka 50000",
     "otherHarm": "Miidhaan biraa qubee 300 ykn isaa gadi ta'uu qaba",

@@ -177,6 +177,7 @@
     "occurredOnFuture": "Tekkem ayro ayro-le ma-takkin",
     "incidentStatus": "Xiqtem hinnay hinni tekkem warsis",
     "descriptionRequired": "Maca tekkem sabaxis",
+    "descriptionTooShort": "Maca tekkem {{min}} fidelik naqsut sabaxis ({{left}} raaqte)",
     "suspectNames": "Migaqqa 500 fidel hinnay tet kak yaxxiqqa takkay faxximta",
     "estimatedLoss": "Gaafa birrih culus, ceelallo 50000",
     "otherHarm": "Kalah umaane 300 fidel hinnay tet kak yaxxiqqa takkay faxximta",

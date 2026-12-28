@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { inputClass } from '@/components/ui/fieldStyles';
 import { GeezToggle, useGeezTyping } from '@/components/ui/GeezTyping';
+import { descriptionProblem } from './form';
 
 /**
  * The start page's quick report: an anonymous tip with only what happened. Anyone who can say
@@ -28,7 +29,8 @@ export function QuickTip() {
     event.preventDefault();
     const text = description.trim();
     const found: typeof errors = {};
-    if (!text) found.description = t('errors.descriptionRequired');
+    const problem = descriptionProblem(text, t);
+    if (problem) found.description = problem;
     if (!declared) found.declaredTruthful = t('errors.declaredTruthful');
     setErrors(found);
     setMessage(undefined);

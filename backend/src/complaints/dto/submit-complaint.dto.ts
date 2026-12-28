@@ -17,6 +17,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateIf,
   registerDecorator,
 } from 'class-validator';
@@ -67,6 +68,9 @@ const BirrAmount = () =>
     if (cleaned === '') return undefined;
     return /^\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : value;
   });
+
+/** Shortest description the web forms accept, in characters after trimming. */
+export const MIN_WEB_DESCRIPTION = 20;
 
 /**
  * A report from the web form (FR-001): a complaint about a service, or a whistleblower tip.
@@ -121,10 +125,14 @@ export class SubmitComplaintDto {
 
   // 1.2 Details
 
-  // No minimum or maximum: any description is enough. The upload's field size caps it in practice.
-  @ApiProperty({ minLength: 1, description: 'Q4' })
+  // At least a short sentence, so one- or two-letter reports are refused. No maximum: the upload's
+  // field size caps it in practice. SMS reports have their own, separate rule.
+  @ApiProperty({ minLength: MIN_WEB_DESCRIPTION, description: 'Q4' })
   @Trim()
   @IsString({ message: 'Describe what happened' })
+  @MinLength(MIN_WEB_DESCRIPTION, {
+    message: `Describe what happened in at least ${MIN_WEB_DESCRIPTION} characters`,
+  })
   description!: string;
 
   @ApiPropertyOptional({ maxLength: 500, description: 'Q5: names of the people involved' })

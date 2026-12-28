@@ -198,6 +198,7 @@
     "occurredOnFuture": "ዝተፈጸመሉ ዕለት ናይ መጻኢ ክኸውን ኣይክእልን",
     "incidentStatus": "ደው ኢሉ ድዩ ወይስ ይቕጽል ኣሎ ሓብር",
     "descriptionRequired": "እንታይ ከም ዝተፈጸመ ግለጽ",
+    "descriptionTooShort": "እንታይ ከም ዝተፈጸመ እንተወሓደ ብ{{min}} ፊደላት ግለጽ (ገና {{left}} ይተርፍ)",
     "suspectNames": "እቶም ኣስማት 500 ፊደላት ወይ ካብኡ ዝወሓዱ ክኾኑ ኣለዎም",
     "estimatedLoss": "መጠን ብብር ኣእቱ፣ ከም 50000",
     "otherHarm": "እቲ ካልእ ጉድኣት 300 ፊደላት ወይ ካብኡ ዝወሓደ ክኸውን ኣለዎ",
