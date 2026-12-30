@@ -30,6 +30,11 @@ What each command does:
   - It sets `APP_ENV=qa`, so API docs stay on and the sign-in cookie is HTTPS-only.
   - It makes a self-signed certificate for the server's address. Browsers warn once.
   - To use a real certificate, put it in `~/cms/ssl/` as `fullchain.pem` and `privkey.pem` and redeploy.
+  - `fullchain.pem` must hold three certificates, in this order: the site certificate, the GlobalSign
+    intermediate ("GCC R46 OV TLS CA 2025"), then **GlobalSign Root R46 cross-signed by Root CA - R3**.
+    Without the third one, older Android phones and apps reject the site with "Trust anchor not found".
+    Desktop browsers still work, so the gap is easy to miss. Re-add it whenever the certificate is renewed.
+    To check, run `openssl s_client -connect <host>:443 -showcerts`: it should list 3 certificates.
 - **`deploy` again** after new commits updates the app. Data, files and settings stay.
 - **`demo`:** the demo staff password is `DEMO_STAFF_PASSWORD` in `~/cms/.env` on the server.
 
