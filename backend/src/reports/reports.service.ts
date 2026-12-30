@@ -69,9 +69,10 @@ const CASE_COLUMNS = [
   'Priority',
   'Assigned to',
   'Channel',
+  'Description',
 ];
 
-/** One case in the report: basic facts only, never names, phone numbers or descriptions. */
+/** One case in the report: the facts and what was reported, never names or phone numbers. */
 export interface ReportCase {
   id: string;
   referenceNumber: string;
@@ -85,6 +86,8 @@ export interface ReportCase {
   priority: Priority | null;
   assignee: string | null;
   channel: ComplaintChannel;
+  /** What the reporter wrote. */
+  description: string;
 }
 
 const FILTER_NAMES: Record<(typeof REPORT_FILTERS)[number], string> = {
@@ -98,8 +101,8 @@ const FILTER_NAMES: Record<(typeof REPORT_FILTERS)[number], string> = {
 };
 
 /**
- * Counts for complaints and tips received in a period, and the cases behind them. Basic facts
- * only: no names, phone numbers or free text, so a report can be downloaded and shared.
+ * Counts for complaints and tips received in a period, and the cases behind them. The facts
+ * and what was reported, but no names or phone numbers.
  */
 export interface ReportSummary {
   from: string;
@@ -208,6 +211,7 @@ export class ReportsService {
           status: true,
           priority: true,
           channel: true,
+          description: true,
           tipTypes: { select: { category: { select: { nameEn: true, nameAm: true } } } },
           workUnit: { select: { nameEn: true, nameAm: true } },
           assignee: { select: { fullName: true } },
@@ -243,6 +247,7 @@ export class ReportsService {
         priority: row.priority,
         assignee: row.assignee?.fullName ?? null,
         channel: row.channel,
+        description: row.description,
       })),
       casesTotal,
       generatedAt: now.toISOString(),
@@ -282,7 +287,7 @@ export class ReportsService {
 
   /**
    * The report as every download lays it out: a short heading (the period, only the filters
-   * chosen, the totals in one line), then one row per case with basic columns.
+   * chosen, the totals in one line), then one row per case with its facts and description.
    */
   static document(report: ReportSummary): ReportDocument {
     const { totals } = report;
@@ -316,8 +321,15 @@ export class ReportsService {
       item.priority ? PRIORITY_NAMES[item.priority] : '',
       item.assignee ?? '',
       CHANNEL_NAMES[item.channel],
+      item.description,
     ]);
-    return { title: 'Tips', heading, columns: CASE_COLUMNS, rows };
+    return {
+      title: 'Tips',
+      heading,
+      columns: CASE_COLUMNS,
+      rows,
+      detailColumn: CASE_COLUMNS.length - 1,
+    };
   }
 
   static toXlsx(report: ReportSummary): Buffer {
@@ -332,8 +344,10 @@ export class ReportsService {
   static toCsv(report: ReportSummary): string {
     const { columns, rows } = ReportsService.document(report);
     const cell = (value: string | number) => {
-      const text = String(value);
-      return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+      let text = String(value);
+      // Text a spreadsheet would run as a formula stays text.
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
     };
     const line = (values: (string | number)[]) => values.map(cell).join(',');
     return '\uFEFF' + [line(columns), ...rows.map(line)].join('\r\n') + '\r\n';

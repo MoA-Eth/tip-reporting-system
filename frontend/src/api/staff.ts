@@ -114,7 +114,7 @@ export interface ReportSummary {
   generatedAt: string;
 }
 
-/** One case in a report: basic facts only, never names, phone numbers or descriptions. */
+/** One case in a report: the facts and what was reported, never names or phone numbers. */
 export interface ReportCase {
   id: string;
   referenceNumber: string;
@@ -127,6 +127,8 @@ export interface ReportCase {
   priority: Priority | null;
   assignee: string | null;
   channel: Channel;
+  /** What the reporter wrote. */
+  description: string;
 }
 
 export function useReportSummary(

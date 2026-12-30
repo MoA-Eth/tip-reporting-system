@@ -558,7 +558,7 @@
       "reference": "Reference",
       "received": "Received"
     },
-    "descriptionShort": "Totals and the list of cases received in a period. Reports never include names, phone numbers or descriptions.",
+    "descriptionShort": "Totals and the list of cases received in a period, with what was reported. Reports never include names or phone numbers.",
     "export": "Export",
     "exportAs": {
       "xlsx": "Excel (.xlsx)",

@@ -39,6 +39,8 @@ COPY prisma ./prisma/
 RUN npx prisma generate
 
 COPY --from=builder /app/dist ./dist
+# Noto Sans Ethiopic, for Ge'ez text in PDF reports (SIL Open Font License, see OFL.txt).
+COPY assets ./assets/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # The app only writes uploaded files. Changing the owner of all of /app would copy every package
 # into a new layer (about 500 MB), so only the uploads folder belongs to the node user.

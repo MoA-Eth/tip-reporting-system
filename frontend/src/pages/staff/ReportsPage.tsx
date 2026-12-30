@@ -483,7 +483,7 @@ function Figure({
 
 /**
  * The cases behind the counts, one row each with basic columns: the same list the downloads
- * contain. Never names, phone numbers or descriptions.
+ * contain (they add each description). Never names or phone numbers.
  */
 /** Rows on one page of the case table; printing shows them all. */
 const CASE_PAGE_SIZE = 25;
